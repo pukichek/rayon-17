@@ -30,3 +30,5 @@ test('Standalone build keeps exactly the current CSS and JS', async () => {
   assert.ok(!html.includes('src="./src/game.js"'));
   assert.ok(!html.includes('href="./src/game.css"'));
 });
+
+test('Tracked V11 HTML matches current standalone build', async()=>{assert.equal(await read('rayon-17-v11.html'),await makeStandalone())});

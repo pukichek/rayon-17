@@ -291,3 +291,35 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:no
 #r17 .hand::before{content:""!important;display:block;width:60%;height:60%;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22%23f6f7f8%22%20fill-rule%3D%22evenodd%22%20d%3D%22M5%2017h4l9-10V5l-3-2-2%202%201%202-8%209H5z%20M3%2018h18v3H3z%22%2F%3E%3C%2Fsvg%3E");}
 #r17 .camera::before{content:""!important;display:block;width:60%;height:60%;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22%23f6f7f8%22%20fill-rule%3D%22evenodd%22%20d%3D%22M4%205h5l2-2h4l2%202h3v15H4z%20M12%208a4%204%200%201%200%200%208%204%204%200%200%200%200-8z%22%2F%3E%3C%2Fsvg%3E");}
 #r17 .menu::before{content:""!important;display:block;width:60%;height:60%;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22%23f6f7f8%22%20fill-rule%3D%22evenodd%22%20d%3D%22M3%205h18v2H3zM3%2011h18v2H3zM3%2017h18v2H3z%22%2F%3E%3C%2Fsvg%3E");}
+
+/* V11 — purposeful instruments and analogue steering. */
+#r17 .hud{background:linear-gradient(90deg,#111619dc,#11161985);border:0;border-left:2px solid #d6bb88;border-radius:2px;padding:8px 11px;box-shadow:none;min-width:132px;max-width:164px}
+#r17 .brand{font-size:9px;letter-spacing:1.5px;color:#d6bb88}
+#r17 .speed{font-weight:750;font-size:32px;letter-spacing:-.8px}
+#r17 .gear{color:#d8cab2;font-size:13px}
+#r17 .hud:not(.onfoot) .weapon-row{display:none!important}
+#r17 .money{color:#d8e2c9;font-weight:650}
+#r17 .map{border:1px solid #b2b7b28c;box-shadow:0 2px 6px #0005}
+#r17 .wanted{background:#12171990;border:0;box-shadow:none;text-shadow:0 1px 2px #000}
+#r17 .mission,#r17 .notice{background:#161b1bac;border:0;box-shadow:none;border-radius:3px}
+#r17 .control{gap:7px}
+#r17 .steer-pad{position:relative;display:flex;align-items:center;justify-content:space-between;flex:0 1 152px;min-width:98px;width:152px;height:64px;border:1px solid #e0e4dd56;border-radius:18px;background:#1a2229bb;touch-action:none;pointer-events:auto;overflow:hidden;padding:0 8px;box-shadow:inset 0 1px 0 #ffffff17}
+#r17 .steer-pad.active{border-color:#e0e3c9b0;background:#252e34d9}
+#r17 .steer-arrow{color:#d4d8d5;font-size:31px;line-height:1;pointer-events:none}
+#r17 .steer-track{position:absolute;height:6px;left:15%;right:15%;top:calc(50% - 3px);background:#d7e1e04b;border-radius:8px;pointer-events:none}
+#r17 .steer-knob{position:absolute;left:50%;top:50%;width:32px;height:38px;transform:translate(-50%,-50%);background:repeating-linear-gradient(90deg,#d9dcd4 0 2px,#aeb7b2 2px 4px);border:2px solid #e0e5df;border-radius:9px;box-shadow:0 2px 5px #0009;pointer-events:none}
+#r17 .control .gas,#r17 .control .brake{border-radius:11px;width:65px;min-height:62px;background:#263331c9;border:1px solid #dbe3da65;box-shadow:0 2px 5px #0003}
+#r17 .control .gas{background:#283d34cf}
+#r17 .control .brake{background:#48332fcf}
+#r17 .control button.active{background:#a6b8a6ac;filter:none;box-shadow:inset 0 0 0 1px #eff0da9c}
+#r17 .joystick{border:1px solid #d9e2dd70;box-shadow:inset 0 0 12px #0004;background:#1e272db8}
+#r17 .stick{background:#d4d9d1c9;border:1px solid #e5e9d8;box-shadow:0 2px 5px #0007}
+#r17 .repair[data-mode="heal"]::before{background:none!important;width:48%;height:48%;background-color:#f6f7f8!important;clip-path:polygon(35% 0,65% 0,65% 35%,100% 35%,100% 65%,65% 65%,65% 100%,35% 100%,35% 65%,0 65%,0 35%,35% 35%)}
+@media (max-width:380px){#r17 .steer-pad{min-width:88px;flex-basis:125px;height:58px}#r17 .control .gas,#r17 .control .brake{width:53px;min-width:50px}#r17 .control .hand{width:42px;min-width:40px}}
+@media (orientation:landscape) and (max-height:600px){
+ #r17 .control{bottom:max(12px,env(safe-area-inset-bottom));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right))}
+ #r17 .steer-pad{flex:0 0 152px;height:62px}
+ #r17 .control .hand{bottom:68px;left:auto;right:4px;transform:none}
+ #r17 .foot-control{bottom:max(10px,env(safe-area-inset-bottom));left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right))}
+}
+@media (orientation:landscape) and (max-height:430px){#r17 .hud{min-width:119px;padding:5px 8px}#r17 .speed{font-size:28px}#r17 .map:not(.big){width:76px;height:76px}#r17 .steer-pad{height:56px}#r17 .control .gas,#r17 .control .brake{min-height:56px}}
