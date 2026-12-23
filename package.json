@@ -1,0 +1,14 @@
+{
+  "name": "rayon-17",
+  "version": "0.10.0",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "check": "node --check src/game.js",
+    "test": "npm run check && node --test",
+    "build": "node scripts/build.mjs"
+  }
+}
