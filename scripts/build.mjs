@@ -5,7 +5,7 @@ const root = new URL('../', import.meta.url);
 export async function makeStandalone() {
   const [html, css, js] = await Promise.all(['index.html', 'src/game.css', 'src/game.js'].map(file => readFile(new URL(file, root), 'utf8')));
   const cssTag = '<link rel="stylesheet" href="./src/game.css">';
-  const jsTag = '<script src="./src/game.js?v=11.2"></script>';
+  const jsTag = '<script src="./src/game.js?v=12"></script>';
   for (const tag of [cssTag, jsTag]) {
     if (html.split(tag).length !== 2) throw new Error('Expected exactly one ' + tag);
   }
