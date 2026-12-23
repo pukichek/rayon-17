@@ -1,4 +1,4 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#191e22"><meta name="apple-mobile-web-app-capable" content="yes"><title>Район 17 — V11: Город и движение</title><meta name="description" content="Ночная смена: полиция, гонки, такси, гараж, звук, погода и свободная езда."></head><body><div id="r17">
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#191e22"><meta name="apple-mobile-web-app-capable" content="yes"><title>Район 17 — V11.2: Город и движение</title><meta name="description" content="Ночная смена: полиция, гонки, такси, гараж, звук, погода и свободная езда."></head><body><div id="r17">
 <style>
 #r17{font-family:system-ui;background:#191e22;color:#eef2f5;border-radius:14px;overflow:hidden;user-select:none;-webkit-user-select:none}
 #r17 .screen{position:relative;overflow:hidden;background:#9caeb6}
@@ -324,10 +324,18 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:no
  #r17 .foot-control{bottom:max(10px,env(safe-area-inset-bottom));left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right))}
 }
 @media (orientation:landscape) and (max-height:430px){#r17 .hud{min-width:119px;padding:5px 8px}#r17 .speed{font-size:28px}#r17 .map:not(.big){width:76px;height:76px}#r17 .steer-pad{height:56px}#r17 .control .gas,#r17 .control .brake{min-height:56px}}
+
+/* Boot diagnostics: hidden during normal gameplay. */
+#r17 .boot-error[hidden]{display:none}
+#r17 .boot-error{position:absolute;inset:0;display:grid;place-items:center;z-index:90;background:#0d1419db;padding:18px;pointer-events:auto}
+#r17 .boot-card{width:min(100%,420px);padding:20px;border:1px solid #6b7779;background:#20282b;border-radius:12px;color:#f0f3f0;box-shadow:0 12px 40px #0008}
+#r17 .boot-card strong{font-size:20px}
+#r17 .boot-detail{font-size:14px;line-height:1.5;color:#d4d7d4;overflow-wrap:anywhere;white-space:pre-wrap}
+#r17 .boot-card a{display:block;color:#fff;text-decoration:none;padding:12px 15px;border:1px solid #aeb8b696;border-radius:8px;margin-top:8px;font-size:15px;text-align:center;background:#394a49}
 </style>
 <div class="screen">
 <canvas class="world" width="720" height="560"></canvas>
-<div class="hud"><div class="weapon-row"><button class="weapon-selector" type="button" aria-label="Сменить оружие" title="Сменить оружие"></button><span class="weapon-ammo" aria-live="polite"></span></div><div class="brand">РАЙОН 17 · V11</div><div><span class="speed">0</span> <span class="sub">км/ч</span> <span class="gear">N</span><div class="speedbar"><i></i></div></div><div class="hp"><div class="health" style="width:100%"></div></div><div class="sub status">Машина: 100%</div><div class="fuelrow"><span class="fuel-label">⛽ 100%</span><div class="fuelbar"><i></i></div></div><div class="money">₽ 0</div><div class="player-status"><span class="life-text">❤ 100%</span><div class="lifebar"><i></i></div><span class="energy-text">Бег 100%</span><div class="energybar"><i></i></div></div></div><div class="mission">Доставка · жёлтая метка</div>
+<div class="hud"><div class="weapon-row"><button class="weapon-selector" type="button" aria-label="Сменить оружие" title="Сменить оружие"></button><span class="weapon-ammo" aria-live="polite"></span></div><div class="brand">РАЙОН 17 · V11.2</div><div><span class="speed">0</span> <span class="sub">км/ч</span> <span class="gear">N</span><div class="speedbar"><i></i></div></div><div class="hp"><div class="health" style="width:100%"></div></div><div class="sub status">Машина: 100%</div><div class="fuelrow"><span class="fuel-label">⛽ 100%</span><div class="fuelbar"><i></i></div></div><div class="money">₽ 0</div><div class="player-status"><span class="life-text">❤ 100%</span><div class="lifebar"><i></i></div><span class="energy-text">Бег 100%</span><div class="energybar"><i></i></div></div></div><div class="mission">Доставка · жёлтая метка</div>
 <canvas class="fx" aria-hidden="true"></canvas><div class="reticle" aria-hidden="true" hidden><i></i></div>
 <canvas class="map" width="164" height="164"></canvas>
 <div class="quick"><button class="audio" aria-label="Звук">🔊</button><button class="camera" aria-label="Сменить вид">ВИД</button><button class="menu" aria-label="Меню">Меню</button></div>
@@ -341,21 +349,58 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:no
 </div>
 <div class="foot-control" hidden><div class="joystick" role="application" aria-label="Аналоговый джойстик"><div class="stick"></div></div><button class="reload-weapon" aria-label="Перезарядить" hidden>Перезарядить</button><button class="aim" aria-label="Прицеливание" hidden>Прицел</button><button class="fire" aria-label="Атака" hidden>Атака</button><button class="sprint" data-k="run">БЕГ</button></div><div class="actions"><button class="enter" aria-label="Войти или выйти из машины">Выйти из машины</button><button class="repair" aria-label="Взаимодействие или гараж">Гараж</button><button class="refuel" aria-label="Заправка или оружие">АЗС</button></div>
 <div class="sheet" hidden><div class="sheet-card"><div class="sheet-head"><div class="sheet-title">РАЙОН 17</div><button class="close" aria-label="Закрыть">✕</button></div><div class="sheet-body"></div></div></div>
+<div class="boot-error" hidden role="alert"><div class="boot-card"><strong>Не удалось запустить игру</strong><p class="boot-detail"></p><a href="?mode=compat&amp;v=11.2">Запустить совместимый режим</a><a href="?mode=webgl&amp;v=11.2">Попробовать WebGL</a></div></div>
+<script>
+(function(){
+ var box=document.querySelector('#r17 .boot-error'),detail=box.querySelector('.boot-detail'),notice=document.querySelector('#r17 .notice');
+ var current='Загрузка JavaScript',completed=false;
+ var mode=new URLSearchParams(location.search).get('mode')||'auto';
+ notice.textContent='Загрузка района…';
+ function fail(stage,error){
+  var message=error&&(error.message||String(error))||'не получен первый кадр';
+  detail.textContent='V11.2 · '+mode+' · '+current+' / '+stage+': '+message;
+  box.hidden=false;console.error('Район 17',stage,error);
+ }
+ window.__r17Boot={
+  stage:function(value){current=value},
+  fail:fail,
+  ready:function(renderer,frames){completed=true;box.hidden=true;if(frames===1)notice.textContent=renderer==='Совместимый 3D'?'Совместимый режим · свободная езда':'Свободный режим. Исследуй город.'}
+ };
+ window.addEventListener('error',function(event){if(event.message)fail('JavaScript',event.error||event.message);else if(event.target&&event.target.tagName==='SCRIPT')fail('Загрузка скрипта','Не удалось загрузить игровой код')},true);
+ window.addEventListener('unhandledrejection',function(event){fail('JavaScript',event.reason)});
+ setTimeout(function(){if(!completed)fail('Тайм-аут','Первый кадр не появился за 20 секунд')},20000);
+})();
+</script>
 <script>
 (()=>{
+try{
 const root=document.getElementById('r17'),map=root.querySelector('.map'),m=map.getContext('2d');
 let canvas=root.querySelector('.world'),fallback=null,gl=null,shaderFailed=false,forceSoftware=false,graphicsReason='';
 try{forceSoftware=localStorage.getItem('r17-compatible-3d')==='1'}catch{}
-try{if(!forceSoftware)gl=canvas.getContext('webgl',{antialias:true,alpha:false})}catch{}
+let requestedMode='';
+try{requestedMode=new URLSearchParams(location.search||'').get('mode')||''}catch{}
+if(requestedMode==='compat')forceSoftware=true;
+if(requestedMode==='webgl')forceSoftware=false;
+function bootStage(stage){window.__r17Boot?.stage(stage)}
+function bootFail(stage,error){if(window.__r17Boot)window.__r17Boot.fail(stage,error);else console.error(stage,error)}
+bootStage('Инициализация рендера');
+try{if(!forceSoftware)gl=canvas.getContext('webgl',{antialias:false,alpha:false,powerPreference:'default'})}catch{}
 const notice=root.querySelector('.notice');
 function enableSoftware(reason){
  graphicsReason=reason;const replacement=canvas.cloneNode(false);canvas.replaceWith(replacement);canvas=replacement;fallback=canvas.getContext('2d');
- if(!fallback)return false;gl=new Proxy({}, {get:()=>()=>null});root.querySelector('.brand').textContent='РАЙОН 17 · V11';return true
+ if(!fallback)return false;gl=new Proxy({}, {get:()=>()=>null});root.querySelector('.brand').textContent='РАЙОН 17 · V11.2';return true
 }
-if(!gl&&!enableSoftware(forceSoftware?'manual':'no-webgl')){notice.textContent='Не удалось открыть 3D. Обнови страницу.';return}
+if(!gl&&!enableSoftware(forceSoftware?'manual':'no-webgl')){bootFail('Контекст',new Error('Браузер не создал WebGL или Canvas2D'));return}
+function switchRenderer(mode){
+ try{localStorage.setItem('r17-compatible-3d',mode==='compat'?'1':'0')}catch{}
+ try{const u=new URL(location.href);u.searchParams.set('mode',mode);u.searchParams.set('v','11.2');location.replace(u.href);return true}catch{}
+ return false
+}
 function reloadSoftware(){
- try{localStorage.setItem('r17-compatible-3d','1')}catch{}
- if(typeof location!=='undefined')location.reload()
+ if(forceSoftware||requestedMode==='compat'||fallback){bootFail('Рендер',new Error('Совместимый режим не запустился'));return false}
+ notice.textContent='Перезапуск в совместимом режиме…';
+ if(!switchRenderer('compat'))bootFail('Рендер',new Error('Не удалось переключить режим'));
+ return true
 }
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();notice.textContent='Перезапуск в совместимом 3D…';reloadSoftware()});
 const shader=(type,source)=>{let sh=gl.createShader(type);gl.shaderSource(sh,source);gl.compileShader(sh);if(!fallback&&gl.getShaderParameter(sh,gl.COMPILE_STATUS)===false){shaderFailed=true;console.warn('3D shader:',gl.getShaderInfoLog(sh))}return sh};
@@ -455,7 +500,7 @@ void main(){
 }`));
 gl.linkProgram(pr);
 if(!fallback&&(shaderFailed||gl.getProgramParameter(pr,gl.LINK_STATUS)===false)){
- console.warn('3D link:',gl.getProgramInfoLog(pr));if(!enableSoftware('shader-link')){notice.textContent='Не удалось включить совместимый 3D.';return}
+ console.warn('3D link:',gl.getProgramInfoLog(pr));if(!enableSoftware('shader-link')){bootFail('Шейдеры',new Error('Не удалось включить совместимый 3D'));return}
 }
 gl.useProgram(pr);
 const aPos=gl.getAttribLocation(pr,'aPos'),aCol=gl.getAttribLocation(pr,'aCol'),aMat=gl.getAttribLocation(pr,'aMat'),aNorm=gl.getAttribLocation(pr,'aNorm'),uVP=gl.getUniformLocation(pr,'uVP'),uEye=gl.getUniformLocation(pr,'uEye'),uDay=gl.getUniformLocation(pr,'uDay'),uRain=gl.getUniformLocation(pr,'uRain'),uSunDir=gl.getUniformLocation(pr,'uSunDir'),uDusk=gl.getUniformLocation(pr,'uDusk');
@@ -579,7 +624,7 @@ let respawnPending=false,playerHP=100,stamina=100,hurtCool=0,sprintLock=false,se
 let career={delivery:0,taxi:0,race:0,parking:0,night:0,recovery:0,duel:0,district:0},owned=['sedan'],selected='sedan',upgrades={motor:0,steer:0,armor:0},savedMoney=0,transition=null,wanted=0,heat=0,escape=0,arrest=0,policeSpawn=0,clock=16.35,rain=false,wetness=.18,weatherTimer=40,muted=false,panel='',job='free',jobStage=0,raceTime=0,jobCount=0,stepTick=0,daylight=1;
 function loadSave(){try{const d=JSON.parse(localStorage.getItem('r17-v3')||'null');if(!d)return;savedMoney=clamp(Number(d.money)||0,0,999999);owned=['sedan',...(Array.isArray(d.owned)?d.owned.filter(k=>models[k]&&k!=='police'&&k!=='sedan'):[])];selected=owned.includes(d.selected)?d.selected:'sedan';for(let k of Object.keys(upgrades))upgrades[k]=clamp(Math.floor(Number(d.upgrades?.[k])||0),0,3);if(d.paintPrefs&&typeof d.paintPrefs==='object')for(let k of Object.keys(models))if(/^#[0-9a-f]{6}$/i.test(d.paintPrefs[k]||''))paintPrefs[k]=d.paintPrefs[k];for(let k of Object.keys(career))career[k]=clamp(Math.floor(Number(d.career?.[k])||0),0,999999);muted=!!d.muted;qualityMode=d.qualityMode==='eco'?'eco':'auto';cameraMode=[0,1,2,3].includes(d.cameraMode)?d.cameraMode:0}catch{}}
 function save(){try{savedMoney=money;localStorage.setItem('r17-v3',JSON.stringify({money,owned,selected,upgrades,muted,qualityMode,cameraMode,career,paintPrefs}))}catch{}}
-loadSave();
+loadSave();if(forceSoftware)qualityMode='eco';
 const controls=()=>{root.querySelector('.audio').textContent=muted?'🔇':'🔊';root.querySelector('.audio').setAttribute?.('aria-label',muted?'Включить звук':'Выключить звук')};
 function setMoney(value){money=Math.max(0,Math.round(value));save()}
 function completeCareer(k,reward){if(Object.prototype.hasOwnProperty.call(career,k))career[k]++;setMoney(money+reward)}
@@ -744,7 +789,7 @@ function drawPanel(){
  html+='<h3>Покраска · 60 ₽</h3>'+buttonHTML('Графитовый металлик','paint:#46535e',false,money<60)+buttonHTML('Сине-зелёный','paint:#347a81',false,money<60)+buttonHTML('Вишнёвый','paint:#a34159',false,money<60)+buttonHTML('Жемчужный','paint:#d7d9d2',false,money<60);
  html+='<h3>Тюнинг · влияет на свои машины</h3>';for(let [k,label] of [['motor','Мотор'],['steer','Управление'],['armor','Защита кузова']]){let l=upgrades[k],cost=180+l*120;html+=buttonHTML(label+' · '+l+'/3'+(l<3?' · '+cost+' ₽':' · максимум'),'upgrade:'+k,false,l>=3||money<cost)}
  }else{
- title.textContent='РАЙОН 17 · V11';
+ title.textContent='РАЙОН 17 · V11.2';
  html+='<p>Двигайся по жёлтым меткам. Для такси нужно остановиться. Зелёная метка — гараж, голубая — АЗС. В парковке остановись ровно в разметке.</p><h3>Задания</h3>';
  html+='<div class="career"><strong>Репутация '+reputation()+'</strong><span>Заказов выполнено: '+Object.values(career).reduce((a,b)=>a+b,0)+'</span></div>';
  html+=buttonHTML('Свободный режим','job:free',job==='free')+buttonHTML('Три острова · 600 ₽','job:district',job==='district')+buttonHTML('Ночной курьер · 420 ₽ (машина + пешком)','job:night',job==='night')+buttonHTML('Уличная дуэль с соперником · до 520 ₽','job:duel',job==='duel')+buttonHTML('Перегон разбитой машины · 320 ₽','job:recovery',job==='recovery')+buttonHTML('Курьер · 150 ₽ за заказ','job:delivery',job==='delivery')+buttonHTML('Такси · 220 ₽ за поездку','job:taxi',job==='taxi')+buttonHTML('Уличная гонка · 350 ₽','job:race',job==='race')+buttonHTML('Парковка на точность · 180 ₽','job:parking',job==='parking');
@@ -761,7 +806,7 @@ function menuAction(act){
  if(act==='time'){clock=clock>=18||clock<6?12:22;daylight=night();sfx('select')}
  if(act==='rain'){rain=!rain;weatherTimer=90;sfx('select')}
  if(act==='audio')toggleAudio();
- if(act==='compat'){try{localStorage.setItem('r17-compatible-3d',fallback?'0':'1')}catch{};if(typeof location!=='undefined')location.reload();return}if(act==='horn')sfx('horn');if(act==='camera')cycleCamera();if(act==='quality'){qualityMode=qualityMode==='eco'?'auto':'eco';adaptiveScale=1;slowFrames=0;save();sfx('select')}
+ if(act==='compat'){if(!switchRenderer(fallback?'webgl':'compat'))bootFail('Рендер',new Error('Не удалось переключить режим'));return}if(act==='horn')sfx('horn');if(act==='camera')cycleCamera();if(act==='quality'){qualityMode=qualityMode==='eco'?'auto':'eco';adaptiveScale=1;slowFrames=0;save();sfx('select')}
  if(act==='repair')repair();if(act==='refuel')refuel();
  if(act.startsWith('car:'))buyCar(act.slice(4));
  if(act.startsWith('upgrade:')){let k=act.slice(8),l=upgrades[k],cost=180+l*120;if(l<3&&money>=cost){upgrades[k]++;setMoney(money-cost);sfx('reward');message('Тюнинг установлен')}}
@@ -2585,7 +2630,7 @@ function renderSoftware(eye,target,dyn){
  if(daylight>.24){const sky=c.createRadialGradient(sunX,sunY,0,sunX,sunY,W*.26);sky.addColorStop(0,'rgba(250,220,170,.34)');sky.addColorStop(1,'rgba(255,235,195,0)');c.fillStyle=sky;c.fillRect(0,0,W,H*.52)}
  else{c.fillStyle='rgba(226,234,244,.50)';for(let i=0;i<40;i++){let x=(i*127.31)%W,y=(i*57.17)%(H*.27);c.fillRect(x,y,i%6===0?1.4:.75,i%6===0?1.4:.75)}}
  if(daylight>.35){for(let i=0;i<9;i++){let x=((i*181+elapsed*.45)%(W+200))-100,y=H*(.045+(i%4)*.038);for(let j=0;j<4;j++){let xx=x+j*W*.018,yy=y-Math.sin(j*.9)*H*.018,rad=W*(.06+j*.008);let cloud=c.createRadialGradient(xx,yy,0,xx,yy,rad);cloud.addColorStop(0,'rgba(246,248,245,.25)');cloud.addColorStop(1,'rgba(228,236,230,0)');c.fillStyle=cloud;c.fillRect(xx-rad,yy-rad,rad*2,rad*2)}}}
- indexStatic();makePatterns(c);
+ indexStatic();if(qualityMode!=='eco')makePatterns(c);
  const coords=(x,y,z)=>[V[0]*x+V[4]*y+V[8]*z+V[12],V[1]*x+V[5]*y+V[9]*z+V[13],-(V[2]*x+V[6]*y+V[10]*z+V[14])];
  const project=q=>[W/2+q[0]*f/q[2],H/2-q[1]*f/q[2]];
  const output=[],tileDepthCache=new Map();
@@ -2735,11 +2780,12 @@ function drawGroundDecals(){
  gl.depthMask(false);gl.drawArrays(gl.TRIANGLES,0,d.length/10);gl.depthMask(true);
 }
 function render(){
-let p=player,{eye,target}=computeView(p);const phase=(clock-6)*Math.PI/12,sunDir=norm([-Math.cos(phase)*.72,Math.max(.09,Math.sin(phase)),.46]),dusk=clamp(1-Math.abs(Math.sin(phase))*2.2,0,1)*clamp(daylight*2.8,0,1);
+bootStage('Камера');let p=player,{eye,target}=computeView(p);const phase=(clock-6)*Math.PI/12,sunDir=norm([-Math.cos(phase)*.72,Math.max(.09,Math.sin(phase)),.46]),dusk=clamp(1-Math.abs(Math.sin(phase))*2.2,0,1)*clamp(daylight*2.8,0,1);
 
 let ratio=Math.min(devicePixelRatio||1,fallback?1:1.5,Math.sqrt(1000000/Math.max(1,canvas.clientWidth*canvas.clientHeight)))*(qualityMode==='eco'?.72:adaptiveScale);
 let w=Math.max(1,Math.round(canvas.clientWidth*ratio)),h=Math.max(1,Math.round(canvas.clientHeight*ratio));
 if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+bootStage(fallback?'Canvas2D / подготовка':'WebGL / небо');
 if(!fallback){gl.viewport(0,0,canvas.width,canvas.height);
 gl.clearColor(.07+.61*daylight,.12+.62*daylight,.19+.58*daylight,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
 if(skyPr){gl.disable(gl.DEPTH_TEST);gl.useProgram(skyPr);gl.bindBuffer(gl.ARRAY_BUFFER,skyBuf);gl.enableVertexAttribArray(skyPos);gl.vertexAttribPointer(skyPos,2,gl.FLOAT,false,8,0);gl.uniform1f(skyDay,daylight);gl.uniform1f(skyTime,elapsed);const aspect=canvas.width/canvas.height,f=perspective(aspect)[5],forward=norm(target.map((v,k)=>v-eye[k])),right=norm(cross(forward,[0,1,0])),up=cross(right,forward);gl.uniform1f(skyWet,wetness);gl.uniform1f(skyDusk,dusk);gl.uniform3fv(skyForward,new Float32Array(forward));gl.uniform3fv(skyRight,new Float32Array(right));gl.uniform3fv(skyUp,new Float32Array(up));gl.uniform2f(skyLens,aspect/f,1/f);gl.uniform3fv(skySun,new Float32Array(sunDir));gl.drawArrays(gl.TRIANGLES,0,6);gl.disableVertexAttribArray(skyPos);gl.enable(gl.DEPTH_TEST);gl.useProgram(pr)}
@@ -2747,9 +2793,9 @@ gl.uniform1f(uDay,daylight);gl.uniform1f(uRain,wetness);gl.uniform1f(uDusk,dusk)
 gl.uniformMatrix4fv(uVP,false,new Float32Array(multiply(perspective(canvas.width/canvas.height),view(eye,target))));
 gl.uniform3fv(uEye,new Float32Array(eye));
 gl.bindBuffer(gl.ARRAY_BUFFER,staticBuf);gl.enableVertexAttribArray(aPos);gl.vertexAttribPointer(aPos,3,gl.FLOAT,false,40,0);gl.enableVertexAttribArray(aCol);gl.vertexAttribPointer(aCol,3,gl.FLOAT,false,40,12);gl.enableVertexAttribArray(aMat);gl.vertexAttribPointer(aMat,1,gl.FLOAT,false,40,24);gl.enableVertexAttribArray(aNorm);gl.vertexAttribPointer(aNorm,3,gl.FLOAT,false,40,28);
-const chunks=visibleStaticChunks(eye,target,canvas.width/canvas.height);renderStats.visibleChunks=chunks.length;renderStats.visibleTriangles=0;
+bootStage('WebGL / город');const chunks=visibleStaticChunks(eye,target,canvas.width/canvas.height);renderStats.visibleChunks=chunks.length;renderStats.visibleTriangles=0;
 for(const c of chunks){gl.drawArrays(gl.TRIANGLES,c.first,c.count);renderStats.visibleTriangles+=c.count/3}drawGroundDecals()}
-let dyn=[];
+bootStage('Геометрия объектов');let dyn=[];
 for(let o of signals)if(Math.hypot(o.x-p.x,o.z-p.z)<95){
  const color=signalColor(o.ix,o.iz,o.axis),colors=['#723a39','#77623a','#31553b'];
  const active=['red','yellow','green'].indexOf(color);colors[active]=['#f16758','#f7cb55','#5be192'][active];
@@ -2799,7 +2845,7 @@ if(job==='night'&&jobStage>=2&&!driving&&!transition){
 }
 
 for(let i=0;i<12;i++){let a=i*Math.PI/6;box(dyn,garage.x+Math.sin(a)*4,.25,garage.z+Math.cos(a)*4,1.6,.1,.25,'#63d6a0',a+Math.PI/2);box(dyn,station.x+Math.sin(a)*4,.25,station.z+Math.cos(a)*4,1.6,.1,.25,'#68c3f1',a+Math.PI/2)}
-if(fallback)renderSoftware(eye,target,dyn);
+bootStage(fallback?'Canvas2D / город':'WebGL / объекты');if(fallback)renderSoftware(eye,target,dyn);
 else{
  gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(dyn),gl.DYNAMIC_DRAW);
  gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuf);gl.enableVertexAttribArray(aPos);gl.vertexAttribPointer(aPos,3,gl.FLOAT,false,40,0);gl.enableVertexAttribArray(aCol);gl.vertexAttribPointer(aCol,3,gl.FLOAT,false,40,12);gl.enableVertexAttribArray(aMat);gl.vertexAttribPointer(aMat,1,gl.FLOAT,false,40,24);gl.enableVertexAttribArray(aNorm);gl.vertexAttribPointer(aNorm,3,gl.FLOAT,false,40,28);gl.drawArrays(gl.TRIANGLES,0,dyn.length/10);
@@ -2829,9 +2875,32 @@ root.querySelector('.mission').hidden=job==='free';root.querySelector('.mission'
 updateContextHUD();root.querySelector('.repair').textContent=!driving?(Math.hypot(p.x-clinic.x,p.z-clinic.z)<6?'Лечение':getContact()?'Разговор':'Действие'):Math.hypot(p.x-garage.x,p.z-garage.z)<12?'В гараж':'Гараж';root.querySelector('.life-text').textContent='❤ '+Math.round(playerHP)+'%';root.querySelector('.lifebar i').style.width=playerHP+'%';root.querySelector('.energy-text').textContent='Бег '+Math.round(stamina)+'%';root.querySelector('.energybar i').style.width=stamina+'%';root.querySelector('.clock').textContent=fmtClock()+(rain?' · 🌧':'');root.querySelector('.wanted').textContent='★'.repeat(wanted)+'☆'.repeat(6-wanted);const searchHud=root.querySelector('.search-state');searchHud.hidden=!wanted;searchHud.textContent=searching?'ИЩУТ · '+Math.max(0,Math.ceil(10-escape))+' с':'ПОГОНЯ';searchHud.classList?.toggle('searching',searching);
 
 }
-reset();let last=0,lastRender=-100,frameCount=0;
-function frame(now){let dt=last?Math.min(.08,(now-last)/1000):.016;last=now;const begin=typeof performance!=='undefined'?performance.now():0;const n=Math.max(1,Math.ceil(dt/.025));for(let i=0;i<n;i++)update(dt/n);if(!fallback||now-lastRender>(qualityMode==='eco'?40:30)){const started=begin;render();lastRender=now;frameCount++;if(!fallback&&(frameCount<=3||frameCount%180===0)&&typeof gl.getError==='function'){const err=gl.getError();if(typeof err==='number'&&err!==0&&err!==gl.CONTEXT_LOST_WEBGL){console.warn('3D runtime error',err);reloadSoftware();return}}if(started&&qualityMode==='auto'){const cost=performance.now()-started;renderStats.frameMs=renderStats.frameMs*.85+cost*.15;slowFrames=clamp(slowFrames+(cost>34?2:cost<17?-1:0),0,100);if(slowFrames>30){adaptiveScale=Math.max(.72,adaptiveScale-.025);slowFrames=18}else if(slowFrames===0&&cost<15)adaptiveScale=Math.min(1,adaptiveScale+.003)}}requestAnimationFrame(frame)}
+bootStage('Создание мира');reset();let last=0,lastRender=-100,frameCount=0;
+function frame(now){
+ try{
+  const dt=last?Math.min(.08,(now-last)/1000):.016;last=now;
+  const begin=typeof performance!=='undefined'?performance.now():0,n=Math.max(1,Math.ceil(dt/.025));
+  bootStage('Обновление мира');for(let i=0;i<n;i++)update(dt/n);
+  if(!fallback||now-lastRender>(qualityMode==='eco'?40:30)){
+   render();lastRender=now;frameCount++;
+   if(!fallback&&(frameCount<=3||frameCount%180===0)&&typeof gl.getError==='function'){
+    const err=gl.getError();if(typeof err==='number'&&err!==0&&err!==gl.CONTEXT_LOST_WEBGL){
+     console.warn('3D runtime error',err);
+     if(!reloadSoftware())bootFail('WebGL',new Error('Код ошибки '+err));return
+    }
+   }
+   window.__r17Boot?.ready(fallback?'Совместимый 3D':'WebGL',frameCount);
+   if(begin&&qualityMode==='auto'){
+    const cost=performance.now()-begin;renderStats.frameMs=renderStats.frameMs*.85+cost*.15;
+    slowFrames=clamp(slowFrames+(cost>34?2:cost<17?-1:0),0,100);
+    if(slowFrames>30){adaptiveScale=Math.max(.72,adaptiveScale-.025);slowFrames=18}else if(slowFrames===0&&cost<15)adaptiveScale=Math.min(1,adaptiveScale+.003)
+   }
+  }
+  requestAnimationFrame(frame);
+ }catch(error){console.error('Frame failed',error);if(!fallback&&frameCount===0&&requestedMode!=='webgl'&&reloadSoftware())return;bootFail('Игровой кадр',error)}
+}
 requestAnimationFrame(frame);
+}catch(error){if(window.__r17Boot)window.__r17Boot.fail('Запуск игры',error);else throw error}
 })();
 </script>
 </div>
