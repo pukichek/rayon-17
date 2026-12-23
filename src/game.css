@@ -331,3 +331,72 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:no
 #r17 .boot-card strong{font-size:20px}
 #r17 .boot-detail{font-size:14px;line-height:1.5;color:#d4d7d4;overflow-wrap:anywhere;white-space:pre-wrap}
 #r17 .boot-card a{display:block;color:#fff;text-decoration:none;padding:12px 15px;border:1px solid #aeb8b696;border-radius:8px;margin-top:8px;font-size:15px;text-align:center;background:#394a49}
+
+/* V13. Keep radar and information outside the two thumb zones. */
+#r17 {--edgeL:max(14px,env(safe-area-inset-left));--edgeR:max(14px,env(safe-area-inset-right));--edgeB:max(14px,env(safe-area-inset-bottom));--edgeT:max(10px,env(safe-area-inset-top));--radar:clamp(74px,23dvh,108px)}
+#r17 .screen{inset:0}
+#r17 .map:not(.big){left:var(--edgeL);top:var(--edgeT);right:auto;width:var(--radar);height:var(--radar);border:3px solid #111b1f;box-shadow:0 0 0 1px #e6e9d8b0,0 3px 7px #0006;cursor:pointer}
+#r17 .quick{top:calc(var(--edgeT) + var(--radar) + 8px);left:var(--edgeL);right:auto;gap:6px}
+#r17 .quick button{width:37px;height:37px;border:1px solid #e4e6db60!important;background:#101b20a8!important}
+#r17 .quick .audio{filter:grayscale(1)}
+#r17 .hud{position:absolute;left:auto;top:var(--edgeT);right:var(--edgeR);display:grid;grid-template-columns:1fr 1fr;width:148px;min-width:0;max-width:148px;border:0;padding:0;gap:4px 7px;align-items:center;text-shadow:0 1px 3px #000,1px 1px 1px #0f1414;line-height:1;font-family:-apple-system,system-ui,sans-serif}
+#r17 .clock{top:var(--edgeT);right:var(--edgeR);font:800 17px/21px system-ui;letter-spacing:.3px;text-shadow:0 1px 3px #000;color:#f4efe4;pointer-events:none}
+#r17 .hud .money{grid-column:1/3;grid-row:1;text-align:right;font-size:19px;line-height:21px;color:#b9dfa7;margin:23px 0 0;letter-spacing:.2px}
+#r17 .hud .player-status{display:grid;grid-template-columns:27px 1fr;grid-column:1/3;grid-row:2;margin:0;gap:2px 6px}
+#r17 .hud .life-text{white-space:nowrap;line-height:13px;font-size:12px;font-weight:800;text-align:right;color:#fff4ea}
+#r17 .hud .lifebar,#r17 .hud .energybar,#r17 .hud .hp,#r17 .hud .fuelbar{margin:0;width:100%;height:8px;overflow:hidden;border:1.5px solid #101515;background:#15191c99;border-radius:2px}
+#r17 .hud .lifebar i{background:#ee7164}
+#r17 .hud .energybar{height:5px;opacity:1}
+#r17 .hud .energybar i{background:#d6bd82}
+#r17 .hud:not(.onfoot) .energybar,#r17 .hud.onfoot .instruments{display:none!important}
+#r17 .hud .instruments{grid-column:1/3;grid-row:3;text-align:right;white-space:nowrap}
+#r17 .hud .speed{font-size:26px!important;font-weight:850;font-style:italic;letter-spacing:-.7px}
+#r17 .hud .gear{margin:0 0 0 4px;color:#ffd299!important;font:bold 13px system-ui}
+#r17 .hud .sub{font-size:11px;color:#edf0e9}
+#r17 .hud .hp{grid-column:1/3;grid-row:4;width:115px;height:6px;justify-self:end}
+#r17 .hud .fuelrow{grid-column:1/3;grid-row:5;margin:0;gap:6px;display:grid;grid-template-columns:27px 1fr}
+#r17 .hud .fuelbar{height:6px}
+#r17 .fuel-label{font-size:10px;font-weight:750;white-space:nowrap;text-align:right;color:#dceffc}
+#r17 .hud .weapon-row{grid-column:1/3;grid-row:3;justify-content:flex-end;flex-direction:row-reverse;margin:0;gap:8px}
+#r17 .weapon-selector{background:#152123b0;border:1px solid #f4eddd8a;border-radius:12px;height:46px;width:66px;box-shadow:none}
+#r17 .wanted[hidden],#r17 .nav-tools[hidden],#r17 .nav-hint[hidden]{display:none!important}
+#r17 .wanted{top:var(--edgeT);background:none;letter-spacing:2px;font-size:19px;color:#ffd079;text-shadow:0 1px 3px #000}
+#r17 .search-state{top:calc(var(--edgeT) + 26px);left:50%!important;transform:translateX(-50%);white-space:nowrap}
+#r17 .mission{top:calc(var(--edgeT) + 3px);max-width:40vw;bottom:auto;font-size:12px;padding:4px 8px;border-radius:6px}
+#r17 .wanted:not([hidden])~.search-state{font-size:11px}
+#r17 .screen:has(.wanted:not([hidden])) .mission{top:calc(var(--edgeT) + 48px)}
+#r17 .control,#r17 .foot-control{bottom:var(--edgeB);right:var(--edgeR);left:var(--edgeL)}
+#r17 .control .pad{gap:10px;align-items:flex-end}
+#r17 .control .pad button[data-k]{width:58px;height:62px;min-width:50px;min-height:54px;border-radius:17px!important;border:1px solid #f1eee69c!important;background:#131c20a6!important}
+#r17 .control .pad button.gas{height:72px}
+#r17 .control .pad button.brake{height:58px}
+#r17 .control .pad .brake::before,#r17 .control .pad .gas::before{transform:none;width:75%;height:72%}
+#r17 .control button.hand{right:7px;bottom:83px;min-width:45px;min-height:45px;width:45px;height:45px}
+#r17 .control button.active,#r17 .control .pad button.active[data-k]{background:#e8c99a85!important;border-color:#fff!important}
+#r17 .actions[data-driving="true"]{bottom:calc(var(--edgeB) + 83px);right:calc(var(--edgeR) + 74px)}
+#r17 .actions[data-driving="false"]{bottom:calc(var(--edgeB) + 3px);right:calc(var(--edgeR) + 128px)}
+#r17 .actions button{height:45px;width:45px;min-width:45px}
+#r17 .notice{bottom:calc(var(--edgeB) + 24px);width:max-content;max-width:34vw;padding:4px 8px;line-height:1.35;pointer-events:none}
+#r17 .steer-pad{background:#131c208c;height:57px;flex-basis:144px;border-radius:28px}
+#r17 .steer-knob{border-radius:50%;width:35px;height:35px;background:#dfe3ddc9;border:1px solid #f6f7ed}
+#r17.atlas .screen{z-index:8;background:#0d1419}
+#r17.atlas .screen>*:not(.map):not(.nav-tools):not(.nav-hint){visibility:hidden}
+#r17 .map.big{position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);border:0;border-radius:5px;width:min(94vw,calc(100dvh - 106px - var(--edgeT) - var(--edgeB)));height:min(94vw,calc(100dvh - 106px - var(--edgeT) - var(--edgeB)));box-shadow:0 0 0 1px #bdc5b877}
+#r17 .nav-hint,#r17 .nav-tools{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;z-index:9}
+#r17 .nav-hint{top:var(--edgeT);font-size:14px}
+#r17 .nav-tools{display:flex;gap:14px;bottom:var(--edgeB)}
+#r17 .nav-tools button{min-height:42px;padding:5px 16px;font-size:14px}
+@media(orientation:portrait){
+ #r17 .mission,#r17 .screen:has(.wanted:not([hidden])) .mission{top:calc(var(--edgeT) + 166px);max-width:90vw}
+ #r17 .wanted{top:calc(var(--edgeT) + 122px);left:auto;right:var(--edgeR);transform:none;font-size:16px}
+ #r17 .search-state{top:calc(var(--edgeT) + 147px)}
+ #r17 .notice{bottom:calc(var(--edgeB) + 194px);max-width:82vw}
+ #r17 .actions[data-driving="false"]{bottom:calc(var(--edgeB) + 140px);right:var(--edgeR)}
+ #r17 .steer-pad{flex-basis:125px}
+}
+@media(orientation:landscape) and (max-height:350px){
+ #r17 .quick{top:var(--edgeT);left:calc(var(--edgeL) + var(--radar) + 8px);flex-direction:column;gap:3px}
+ #r17 .quick button{width:33px;height:33px}
+ #r17 .hud .money{margin-top:20px;font-size:16px}
+ #r17 .hud{row-gap:2px}
+}

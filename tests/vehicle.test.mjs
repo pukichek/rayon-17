@@ -15,3 +15,11 @@ test('Reverse input brakes before changing direction; driving preserves integrit
 test('Wet asphalt and dirt limit acceleration',()=>{const dry=fresh(),wet=fresh(),dirt=fresh();for(let i=0;i<300;i++){step(dry,{go:true});step(wet,{go:true},1);step(dirt,{go:true},0,false)}assert.ok(dry.s>wet.s&&wet.s>dirt.s)});
 test('Lateral acceleration stays within grip budget',()=>{const c=fresh();c.s=26;for(let i=0;i<90;i++){const m=step(c,{go:true,steer:1});assert.ok(Math.abs(m.yaw)*Math.max(1,m.speed)<=m.lateralLimit+1e-8)}assert.ok(Object.values(c).every(v=>typeof v!=='number'||Number.isFinite(v)))});
 test('Both pedals together brake to a halt',()=>{const c=fresh();c.s=14;for(let i=0;i<180;i++)step(c,{go:true,back:true});assert.equal(c.s,0)});
+
+test('Grade changes braking distance',()=>{
+ const stop=slope=>{const c=fresh();c.s=18;let travel=0;for(let i=0;i<300&&c.s>0;i++){motion(c,stats,1/60,{go:false,back:true,hand:false,steer:0},0,true,slope);travel+=c.s/60}return travel};
+ assert.ok(stop(-.14)>stop(0)&&stop(0)>stop(.14));
+});
+test('Small steering inputs are progressive',()=>{
+ const partial=fresh(),full=fresh();step(partial,{steer:.5});step(full,{steer:1});assert.ok(partial.steer>0&&partial.steer<full.steer*.5);
+});
