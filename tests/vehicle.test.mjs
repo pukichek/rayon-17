@@ -23,3 +23,8 @@ test('Grade changes braking distance',()=>{
 test('Small steering inputs are progressive',()=>{
  const partial=fresh(),full=fresh();step(partial,{steer:.5});step(full,{steer:1});assert.ok(partial.steer>0&&partial.steer<full.steer*.5);
 });
+
+test('Speed limiter keeps forward travel at or below 50 km/h',()=>{
+ const c=fresh();for(let i=0;i<900;i++)step(c,{go:true,limit:true});
+ assert.ok(c.s*3.6<=50.01&&c.s*3.6>46);assert.equal(c.hp,100);
+});

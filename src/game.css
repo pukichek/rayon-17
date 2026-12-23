@@ -400,3 +400,6 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:no
  #r17 .hud .money{margin-top:20px;font-size:16px}
  #r17 .hud{row-gap:2px}
 }
+
+#r17 .instruments.limited::before{content:'50';display:inline-grid;place-items:center;vertical-align:middle;width:22px;height:22px;margin-right:5px;border-radius:50%;border:2px solid #c1493e;background:#f3eee1;color:#172125;font:800 12px system-ui;text-shadow:none}
+#r17 .mission{white-space:normal;line-height:1.2}

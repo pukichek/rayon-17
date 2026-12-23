@@ -14,12 +14,12 @@ test('Original V10 remains intact', async () => {
 test('Entry point links its stylesheet and classic script once', async () => {
   const html = await read('index.html');
   assert.equal(html.split('<link rel="stylesheet" href="./src/game.css">').length, 2);
-  assert.equal(html.split('<script src="./src/game.js?v=13"></script>').length, 2);
+  assert.equal(html.split('<script src="./src/game.js?v=14"></script>').length, 2);
   assert.ok(html.includes('id="r17"'));
   for (const name of ['world','map','fx','hud','control','foot-control','joystick']) {
     assert.ok(new RegExp('class="[^"]*\\b' + name + '\\b').test(html), name);
   }
-  assert.ok(html.indexOf('class="sheet"') < html.indexOf('<script src="./src/game.js?v=13">'));
+  assert.ok(html.indexOf('class="sheet"') < html.indexOf('<script src="./src/game.js?v=14">'));
 });
 test('Standalone build keeps exactly the current CSS and JS', async () => {
   const html = await makeStandalone();
@@ -27,9 +27,9 @@ test('Standalone build keeps exactly the current CSS and JS', async () => {
   const js = await read('src/game.js');
   assert.ok(html.includes('<style>' + css + '</style>'));
   assert.ok(html.includes('<script>' + js + '</script>'));
-  assert.ok(!html.includes('src="./src/game.js?v=13"'));
+  assert.ok(!html.includes('src="./src/game.js?v=14"'));
   assert.ok(!html.includes('href="./src/game.css"'));
 });
 
-test('V13 standalone matches source', async()=>{assert.equal(await read('play-v13.html'),await makeStandalone())});
+test('V14 standalone matches source', async()=>{assert.equal(await read('play-v14.html'),await makeStandalone())});
 test('V11.2 fallback stays available',async()=>{assert.ok((await read('play-v11-2.html')).includes('V11.2'))});
