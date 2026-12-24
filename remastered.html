@@ -1,7 +1,7 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#191e22"><meta name="apple-mobile-web-app-capable" content="yes"><title>Район 17 — Частота 17</title><meta name="description" content="Ночная смена: полиция, гонки, такси, гараж, звук, погода и свободная езда."><style>
 #r17 .reticle[data-impact="hit"]{border-color:transparent;transform:translate(-50%,-50%) rotate(45deg) scale(.8)}
 #r17 .reticle[data-impact="hit"]::before,#r17 .reticle[data-impact="hit"]::after{background:#ffcf74;box-shadow:0 0 3px #241409}
-</style></head><body><div id="r17">
+</style><style>#r17 .quick .honk[hidden]{display:none!important}#r17 .quick .honk:not([hidden]){display:grid;place-items:center;padding:0;touch-action:none}#r17 .quick .honk:active,#r17 .quick .camera.rear{background:#b77826dd!important;border-color:#ffe0a6!important}#r17 .quick .camera{touch-action:none;-webkit-touch-callout:none;user-select:none}</style></head><body><div id="r17">
 <link rel="stylesheet" href="./src/game.css">
 <style>
 #r17 .actions .repair[data-mode="market"]{width:78px;border:1px solid #ffc678;border-radius:22px;background:#0e3935ed;color:#ffe4b2;font:700 14px system-ui}
@@ -100,7 +100,7 @@
 <div class="hud"><div class="weapon-row"><button class="weapon-selector" type="button" aria-label="Сменить оружие" title="Сменить оружие"></button><span class="weapon-ammo" aria-live="polite"></span></div><div class="brand">РАЙОН 17 · Remastered</div><div class="instruments"><span class="speed">0</span> <span class="sub">км/ч</span> <span class="gear">N</span><div class="speedbar"><i></i></div></div><div class="hp" aria-label="Состояние машины"><div class="health" style="width:100%"></div></div><div class="sub status">Машина: 100%</div><div class="fuelrow"><span class="fuel-label">⛽ 100%</span><div class="fuelbar"><i></i></div></div><div class="money">₽ 0</div><div class="player-status"><span class="life-text" aria-label="Здоровье">❤ 100%</span><div class="lifebar"><i></i></div></div></div><div class="mission">Доставка · жёлтая метка</div>
 <canvas class="fx" aria-hidden="true"></canvas><div class="reticle" aria-hidden="true" hidden><i></i></div>
 <canvas class="map" width="328" height="328" aria-label="Карта района"></canvas><div class="nav-hint" hidden></div><div class="nav-tools" hidden><button class="nav-clear">Снять метку</button><button class="nav-close">Закрыть</button></div>
-<div class="quick"><button class="audio" aria-label="Звук">🔊</button><button class="camera" aria-label="Сменить вид">ВИД</button><button class="menu" aria-label="Меню">Меню</button></div>
+<div class="quick"><button class="audio" aria-label="Звук">🔊</button><button class="camera" aria-label="Сменить вид. Удерживай для взгляда назад">ВИД</button><button class="honk" hidden aria-label="Подать сигнал"><svg viewBox="0 0 32 32" width="23" height="23" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18h6l9 5V7l-9 5H5zM8 18l2 7h4l-2-6M24 12q3 3 0 6M27 8q6 7 0 14"/></svg></button><button class="menu" aria-label="Меню">Меню</button></div>
 <div class="wanted" hidden aria-label="Розыск">☆☆☆☆☆☆</div>
 <div class="clock">19:20</div>
 <div class="notice">Свободная езда • Район 17</div>
@@ -136,9 +136,9 @@
 <script type="importmap">{"imports":{"three":"./remastered/vendor/three.module.min.js"}}</script>
 <script type="module">
 try {
- const {createDistrict}=await import('./remastered/renderer.js?v=17.0');
+ const {createDistrict}=await import('./remastered/renderer.js?v=17.1');
  window.createDistrict=createDistrict;
- await import('./remastered/game.js?v=17.0');
+ await import('./remastered/game.js?v=17.1');
 } catch(error){window.__r17Boot.fail('Three.js',error)}
 </script>
 </div>
