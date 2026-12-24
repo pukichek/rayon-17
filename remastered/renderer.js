@@ -160,6 +160,140 @@ function resident(map){
  return {group,pose}
 }
 
+// Ground-following light pools, contact shadows and lamp halos in three draws.
+function streetLighting(scene,camera){
+ const pixels=new Uint8Array(64*64*4);
+ for(let i=0;i<4096;i++){
+  const r=Math.hypot((i%64-31.5)/32,((i>>6)-31.5)/32);
+  pixels.set([255,255,255,Math.round(255*Math.max(0,1-r*r)**3)],i*4);
+ }
+ const map=new T.DataTexture(pixels,64,64);map.magFilter=map.minFilter=T.LinearFilter;map.needsUpdate=true;
+ let terrain;
+ function layer(max,n,order){
+  const geom=new T.BufferGeometry(),size=max*(n+1)**2,tri=[];
+  const attr=(name,k)=>{
+   const a=new T.BufferAttribute(new Float32Array(size*k),k);
+   geom.setAttribute(name,a);return a
+  };
+  const pos=attr('position',3),col=attr('color',4),uv=attr('uv',2);
+  pos.setUsage(T.DynamicDrawUsage);col.setUsage(T.DynamicDrawUsage);
+  for(let i=0;i<size;i++){
+   const x=i%(n+1),y=Math.floor(i/(n+1))%(n+1);uv.setXY(i,x/n,y/n);
+   if(x<n&&y<n)tri.push(i,i+n+1,i+1,i+1,i+n+1,i+n+2)
+  }
+  geom.setIndex(tri);
+  const mat=new T.MeshBasicMaterial({map,vertexColors:true,transparent:true,depthWrite:false,side:T.DoubleSide,
+   blending:order===2?T.NormalBlending:T.AdditiveBlending,toneMapped:false,fog:false});
+  mat.forceSinglePass=true;
+  const mesh=new T.Mesh(geom,mat);mesh.frustumCulled=false;mesh.renderOrder=order;scene.add(mesh);
+  let count=0;
+  function stamp(x,z,a,w,l,r,g,b,alpha,y=null){
+   if(count>=max||alpha<.004)return;
+   const cs=Math.cos(a),sn=Math.sin(a),M=camera.matrixWorld.elements;
+   let k=count++*(n+1)**2;
+   for(let j=0;j<=n;j++)for(let i=0;i<=n;i++,k++){
+    const u=(i/n-.5)*w,v=(j/n-.5)*l;
+    if(y===null){
+     const X=x+cs*u+sn*v,Z=z-sn*u+cs*v;
+     pos.setXYZ(k,X,terrain(X,Z)+.139,Z)
+    }else pos.setXYZ(k,x+u*M[0]+v*M[4],y+u*M[1]+v*M[5],z+u*M[2]+v*M[6]);
+    col.setXYZW(k,r,g,b,alpha)
+   }
+  }
+  function finish(){
+   mesh.visible=count>0;geom.setDrawRange(0,count*n*n*6);
+   if(count)for(const a of [pos,col]){
+    a.clearUpdateRanges();a.addUpdateRange(0,count*(n+1)**2*a.itemSize);a.needsUpdate=true
+   }
+   count=0
+  }
+  return {stamp,finish}
+ }
+ const light=layer(144,5,1),shade=layer(192,3,2),halo=layer(224,1,3);
+ const history=new WeakMap();
+ return function streets({groundHeight,p,cars,peds,props,profile,daylight,wetness,driving,elapsed,qualityMode}){
+  terrain=groundHeight;camera.updateMatrixWorld();
+  const night=clamp((.81-daylight)*1.9,0,1),range=qualityMode==='eco'?34:58;
+  const dist=o=>Math.hypot(o.x-p.x,o.z-p.z);
+  function feet(o){
+   if(dist(o)>26)return;
+   shade.stamp(o.x,o.z,o.a,o.down?1.7:1.55,o.down?3.1:1.18,0,0,0,.54);
+   if(!o.down&&dist(o)<12)for(const s of [-1,1]){
+    const x=s*.112,z=.06+(o.active||o.walkSpeedActual>.14?s*Math.sin(o.walk||0)*.32:0);
+    shade.stamp(o.x+x*Math.cos(o.a)+z*Math.sin(o.a),o.z-x*Math.sin(o.a)+z*Math.cos(o.a),o.a,.42,.71,0,0,0,.52)
+   }
+  }
+  if(!driving)feet(p);
+  for(const o of peds)feet(o);
+  for(const c of cars){
+   const d=dist(c);if(d>range)continue;
+   const {x,z,a}=c,cs=Math.cos(a),sn=Math.sin(a),m=profile(c),l=m.l,w=m.w;
+   const fall=clamp((range-d)/12,0,1);
+   shade.stamp(x,z,a,4.76*w,8.35*l,0,0,0,.84*fall);
+   if(d<20)for(const side of [-1,1])for(const end of [-1,1]){
+    const u=side*1.23*w,v=end*1.57*l;
+    shade.stamp(x+cs*u+sn*v,z-sn*u+cs*v,a,.82,1.42,0,0,0,.68)
+   }
+   if(c.hp<=0||(!c.hasDriver&&c!==driving&&!c.pursuit))continue;
+   const speed=Math.abs(c.s),prior=history.get(c)||{speed,time:elapsed,until:-1};
+   if(elapsed>prior.time&&prior.speed-speed>(elapsed-prior.time)*2.1)prior.until=elapsed+.34;
+   prior.speed=speed;prior.time=elapsed;history.set(c,prior);
+   const braking=c.brake>.03||prior.until>elapsed,red=braking?1:night*.49;
+   if(night>.01&&c!==driving)light.stamp(x+sn*5.7,z+cs*5.7,a,5.4,10,1,.77,.45,night*fall*.27);
+   for(const side of [-1,1]){
+    const u=side*w*1.04,X=x+cs*u,Z=z-sn*u;
+    const tail=2.61*l-Math.min(.45,(c.rear||0)*.007),front=2.62*l-Math.min(.48,(c.front||0)*.007);
+    const y=terrain(x,z);
+    halo.stamp(X+sn*front,Z+cs*front,0,1.07,.71,1,.84,.59,night*fall*.74,y+m.h*1.02);
+    halo.stamp(X-sn*tail,Z-cs*tail,0,.97,.56,1,.043,.012,red*fall,y+m.h*1.07);
+    if(wetness>.05||braking)light.stamp(X-sn*(tail+.66),Z-cs*(tail+.66),a,1.28,2.4+wetness*2.7,1,.038,.007,fall*red*(.12+wetness*.33))
+   }
+  }
+  if(night>.01)for(const lamp of props){
+   if(!lamp.alive||lamp.type!=='lamp')continue;
+   const d=dist(lamp);if(d>range+14)continue;
+   const x=lamp.x+.83,z=lamp.z,k=night*clamp((range+14-d)/19,0,1);
+   light.stamp(x,z,0,13,13,1,.65,.29,k*.21);
+   halo.stamp(x,z,0,2.65,2.65,1,.71,.37,k*.47,terrain(lamp.x,z)+4.82);
+   if(wetness>.04){
+    const a=Math.atan2(camera.position.x-x,camera.position.z-z);
+    light.stamp(x+Math.sin(a)*1.8,z+Math.cos(a)*1.8,a,2.13,8,1,.69,.34,k*wetness*.26)
+   }
+  }
+  light.finish();shade.finish();halo.finish()
+ }
+}
+
+// A single instanced canopy layer. Each leaf spray is generated once at startup.
+function plant(scene,crowns){
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
+ const ctx=canvas.getContext('2d');let seed=173;
+ const rand=()=>((seed=seed*16807%2147483647)/2147483647);
+ for(let i=0;i<34;i++){
+  const t=i*2.39996,r=40+rand()*74,x=128+Math.cos(t)*r,y=128+Math.sin(t)*r;
+  ctx.strokeStyle='#595547';ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(128,128);ctx.lineTo(x,y);ctx.stroke();
+  for(let n=0;n<17;n++){
+   const k=.48+rand()*.53;
+   ctx.fillStyle=['#899277','#e4e6b6','#b7c497','#99ae78','#ced895'][Math.floor(rand()*5)];
+   ctx.beginPath();ctx.ellipse(128+(x-128)*k+rand()*24-12,128+(y-128)*k+rand()*24-12,4+rand()*6,2+rand()*3,t+rand()*2-1,0,Math.PI*2);ctx.fill()
+  }
+ }
+ const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;
+ const mat=new T.MeshLambertMaterial({map:tex,alphaTest:.39,side:T.DoubleSide});
+ const leaves=new T.InstancedMesh(new T.PlaneGeometry(1,1),mat,crowns.length*9);
+ const o=new T.Object3D(),color=new T.Color();let idx=0;
+ for(const {x,y,z,wx,hy,dz,col} of crowns){
+  for(let i=0;i<9;i++){
+   const a=i*2.4+rand()*.62,h=i===8?.98:rand()*1.34-.6,r=Math.sqrt(1-h*h);
+   o.position.set(x+Math.sin(a)*wx*.364*r,y+hy*.37*h,z+Math.cos(a)*dz*.364*r);
+   o.rotation.set(-h*.91,a,rand()*.94-.47,'YXZ');
+   o.scale.set(wx*.78,hy*.78,1);o.updateMatrix();leaves.setMatrixAt(idx,o.matrix);
+   leaves.setColorAt(idx++,color.set(col).multiplyScalar(1.05+rand()*.68+h*.41))
+  }
+ }
+ leaves.receiveShadow=true;scene.add(leaves);
+}
+
 export function createDistrict(canvas){
  const renderer=new T.WebGLRenderer({canvas,antialias:false,alpha:false});
  renderer.toneMapping=T.ACESFilmicToneMapping;
@@ -174,7 +308,7 @@ export function createDistrict(canvas){
  scene.fog=new T.FogExp2(0xaabdc9,.007);
  const standard=(o={})=>new T.MeshStandardMaterial({vertexColors:true,roughness:.88,side:T.DoubleSide,...o});
  const mats=[standard(),standard({color:0x57595b}),standard({color:0xb38570}),standard({color:0x788352}),standard({metalness:.4,roughness:.18}),standard({metalness:.52,roughness:.28}),standard({emissive:0xffbc70}),standard({roughness:1})];
- const fixed=batch(scene,mats),moving=batch(scene,mats,true);
+ const fixed=batch(scene,mats),moving=batch(scene,mats,true),streets=streetLighting(scene,camera);
  const sky=new T.Mesh(new T.SphereGeometry(290,32,20),new T.ShaderMaterial({
   uniforms:{horizon:{value:scene.fog.color},zenith:{value:new T.Color()},sunVec:{value:new T.Vector3()},light:{value:1}},
   side:T.BackSide,depthWrite:false,
@@ -296,14 +430,15 @@ export function createDistrict(canvas){
   scene.fog.density=.006+.005*wetness;
   u.zenith.value.set(0x0b1224).lerp(new T.Color(0x518ec8),daylight**2).lerp(scene.fog.color,wetness*.68);
   u.sunVec.value.fromArray(sunDir);u.light.value=daylight*(1-wetness);
-  scene.environmentIntensity=.14+.36*daylight;
+  scene.environmentIntensity=.09+.40*daylight;
   hemi.intensity=.44+daylight*1.1;
   sun.color.set(0xfff1dc).lerp(new T.Color(0xff994a),dusk);
   sun.intensity=3.1*daylight*(1-.65*wetness);
   sun.target.position.set(p.x,groundHeight(p.x,p.z),p.z);
   sun.position.copy(sun.target.position).addScaledVector(u.sunVec.value,78);
   renderer.shadowMap.enabled=qualityMode!=='eco';
-  mats[1].roughness=.91-.64*wetness;
+  mats[1].roughness=.91-.53*wetness;
+  streets(state);
   for(const {lamp,volume,side} of lamps){
    const amount=driving?clamp((.76-daylight)*2,0,1):0;
    lamp.intensity=120*amount;volume.visible=amount>0;
@@ -318,5 +453,5 @@ export function createDistrict(canvas){
   moving(data);renderer.render(scene,camera);
   if(!loaded){loaded=true;load()}
  }
- return {city:fixed,begin,walker,vehicle,draw,statusLine}
+ return {city:fixed,plant:crowns=>plant(scene,crowns),begin,walker,vehicle,draw,statusLine}
 }
