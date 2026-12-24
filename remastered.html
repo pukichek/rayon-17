@@ -1,6 +1,10 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#191e22"><meta name="apple-mobile-web-app-capable" content="yes"><title>Район 17 — Remastered: Город</title><meta name="description" content="Ночная смена: полиция, гонки, такси, гараж, звук, погода и свободная езда."></head><body><div id="r17">
 <link rel="stylesheet" href="./src/game.css">
 <style>
+#r17 .actions .repair[data-mode="market"]{width:78px;border:1px solid #ffc678;border-radius:22px;background:#0e3935ed;color:#ffe4b2;font:700 14px system-ui}
+#r17 .repair[data-mode="market"]::before{content:none!important}
+#r17 .sheet-body button[data-action="marketRoute"],#r17 .sheet-body button[data-action="parcel"]{background:#134a44;color:#ffe2af;border:1px solid #608c80}
+
 #r17.photograph>.screen>:not(.world):not(.fx),#r17.photograph>:not(.screen):not(.photo-lens):not(.boot-error){display:none!important}
 #r17 .photo-lens{position:fixed;inset:0;z-index:90;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
 #r17 .photo-lens[hidden]{display:none}
@@ -48,9 +52,9 @@
 <script type="importmap">{"imports":{"three":"./remastered/vendor/three.module.min.js"}}</script>
 <script type="module">
 try {
- const {createDistrict}=await import('./remastered/renderer.js?v=15.2');
+ const {createDistrict}=await import('./remastered/renderer.js?v=15.3');
  window.createDistrict=createDistrict;
- await import('./remastered/game.js?v=15.2');
+ await import('./remastered/game.js?v=15.3');
 } catch(error){window.__r17Boot.fail('Three.js',error)}
 </script>
 </div>

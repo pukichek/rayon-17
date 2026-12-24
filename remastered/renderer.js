@@ -6,17 +6,17 @@ import {RoomEnvironment} from './vendor/RoomEnvironment.js';
 const assetRoot='https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/6927e3f720516e33929f0361d564a2c075f4b3d2/Models/';
 const clamp=T.MathUtils.clamp;
 const linear=Float32Array.from({length:256},(_,i)=>T.ColorManagement.toWorkingColorSpace(new T.Color(i/255,i/255,i/255),T.SRGBColorSpace).r);
-const matIndex=m=>m===1?1:m===11?2:m===3?3:m===4?4:m===8?5:m===12?6:m===9?7:0;
+const matIndex=m=>m===16?8:m===1?1:m===11?2:m===3?3:m===4?4:m===8?5:m===12?6:m===9?7:0;
 
 // Convert the original world triangles to one reusable interleaved buffer per batch.
 function batch(scene,materials,dynamic=false){
  let mesh,buffer,capacity=0;
- const counts=new Uint32Array(8),next=new Uint32Array(8);
+ const counts=new Uint32Array(9),next=new Uint32Array(9);
  return function upload(src){
   if(src.length%36)throw Error('Incomplete triangle');
   counts.fill(0);
   for(let i=0;i<src.length;i+=36)if(src[i+6]!==7)counts[matIndex(src[i+6])]+=3;
-  let total=0;for(let i=0;i<8;i++){next[i]=total;total+=counts[i]}
+  let total=0;for(let i=0;i<9;i++){next[i]=total;total+=counts[i]}
   if(!total){if(mesh)mesh.visible=false;return}
   if(capacity<total){
    if(mesh){scene.remove(mesh);mesh.geometry.dispose()}
@@ -28,7 +28,7 @@ function batch(scene,materials,dynamic=false){
    mesh=new T.Mesh(g,materials);mesh.receiveShadow=mesh.castShadow=true;mesh.frustumCulled=false;scene.add(mesh);
   }
   mesh.visible=true;const g=mesh.geometry,dst=buffer.array;g.clearGroups();g.setDrawRange(0,total);
-  for(let i=0;i<8;i++)if(counts[i])g.addGroup(next[i],counts[i],i);
+  for(let i=0;i<9;i++)if(counts[i])g.addGroup(next[i],counts[i],i);
   for(let i=0;i<src.length;i+=36){
    const code=src[i+6];if(code===7)continue;
    const slot=matIndex(code),base=next[slot];next[slot]+=3;
@@ -43,6 +43,7 @@ function batch(scene,materials,dynamic=false){
      const tone=linear[clamp(Math.round(src[a+3+k]*255),0,255)];
      dst[b+6+k]=slot===1?.60:slot===2?.82:slot===3?.65:tone;
     }
+    if(slot===6||slot===8){dst[b+9]=src[a+10];dst[b+10]=src[a+11];continue}
     const wall=slot===2;
     dst[b+9]=wall?(Math.abs(src[a+7])>.5?z:x)/3:x/(slot===3?4:3.2);
     dst[b+10]=wall?y/3:z/(slot===3?4:3.2);
@@ -74,7 +75,7 @@ function weave(){
  map.generateMipmaps=true;map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;map.needsUpdate=true;
  return map
 }
-function resident(map){
+function resident(map,protagonist=false){
  const bones=[],pos=[],uv=[],normals=[],indices=[],weights=[],tris=[],tints=[],colors=[];
  function bone(parent,x,y,z){
   const b=new T.Bone();b.position.set(x,y,z);if(parent)parent.add(b);bones.push(b);return bones.length-1
@@ -105,6 +106,19 @@ function resident(map){
  tube(spine,coat,0,0,.68,[[.821,0],[.825,.184],[.86,.19],[.94,.184],[1.06,.165],[1.25,.211],[1.345,.225],[1.39,.175],[1.415,.094],[1.42,0]]);
  tube(spine,trim,0,0,.85,[[1.36,.109],[1.434,.111],[1.435,.076]]);
  oval(spine,trim,0,1.119,.129,.009,.265,.017);
+ // Ribbing, pockets, shoulder trim and a compact sling bag.
+ tube(spine,trim,0,0,.69,[[.824,.189],[.858,.195]]);
+ oval(spine,coat,0,1.318,-.117,.181,.113,.09,true);
+ for(const side of [-1,1]){
+  oval(spine,trim,side*.091,1.003,.104,.057,.011,.014);
+  oval(spine,'#c7c0a3',side*.108,1.262,.126,.068,.011,.012)
+ }
+ if(protagonist){
+  oval(spine,'#272e33',-.038,1.117,-.14,.161,.163,.077,true);
+  oval(spine,'#484c45',-.038,1.098,-.193,.134,.09,.037,true);
+  oval(spine,'#c4a46b',-.038,1.135,-.231,.043,.012,.008);
+  for(const z of [-.163,.135])add(new T.BoxGeometry(.046,.602,.025).rotateZ(-.51).translate(.005,1.17,z),spine,'#2b2c2d')
+ }
  oval(spine,skin,0,1.446,0,.071,.105,.069);
  oval(head,skin,0,1.603,.018,.118,.155,.122);
  oval(head,hair,0,1.68,-.009,.127,.1,.132);
@@ -127,6 +141,7 @@ function resident(map){
   oval(shoulder,coat,arm,1.30,0,.085,.097,.097,true);
   tube(shoulder,coat,arm+.016*side,0,1.06,[[1.002,0],[1.018,.064],[1.21,.075],[1.316,.082],[1.37,0]]);
   tube(elbow,coat,arm+.035*side,0,1.07,[[.77,0],[.783,.052],[.925,.063],[1.042,.065],[1.067,0]]);
+  tube(elbow,trim,arm+.035*side,0,1.06,[[.774,.053],[.816,.058]]);
   oval(elbow,skin,arm+.035*side,.739,.012,.044,.086,.055)
  }
  const geometry=new T.BufferGeometry();
@@ -294,6 +309,67 @@ function plant(scene,crowns){
  leaves.receiveShadow=true;scene.add(leaves);
 }
 
+function paintMap(w,h,draw){
+ const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'));
+ const texture=new T.CanvasTexture(c);texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=2;return texture
+}
+function apartmentWindows(){
+ return paintMap(1024,192,c=>{
+  for(let n=0;n<4;n++){
+   c.save();c.translate(n*256,0);
+   const light=c.createRadialGradient(85+n*26,47,10,123,74,169);
+   light.addColorStop(0,['#ffe3a2','#ffffe9','#ffca87','#ffdfb6'][n]);light.addColorStop(1,['#824832','#726d68','#a66c3f','#845339'][n]);
+   c.fillStyle=light;c.fillRect(0,0,256,192);
+   c.fillStyle='#372a256e';c.fillRect(0,148,256,44);
+   if(n===0||n===3){
+    c.fillStyle='#533d32';c.fillRect(62,142,24,28);
+    for(let i=0;i<8;i++){c.beginPath();c.ellipse(74+Math.cos(i)*20,129+Math.sin(i)*13,19,6,i,0,Math.PI*2);c.fill()}
+   }
+   if(n===1){c.fillStyle='#48393277';for(let j=0;j<110;j+=9)c.fillRect(0,j,256,4)}
+   if(n===2){c.fillStyle='#392d2ad9';c.fillRect(91,0,3,44);c.beginPath();c.ellipse(93,49,32,12,0,0,Math.PI*2);c.fill()}
+   for(let j=0;j<256;j++)if(j<27+8*n||j>222-6*n){
+    c.fillStyle='rgba(53,34,32,'+(.43+.25*Math.sin(j*.47))+')';c.fillRect(j,0,1,192)
+   }
+   c.fillStyle='#302c28';c.fillRect(0,0,256,10);c.fillRect(0,181,256,11);c.restore()
+  }
+ })
+}
+function plateMap(){
+ return paintMap(1024,512,c=>{
+  for(let n=0;n<32;n++){
+   const x=n%4*256,y=Math.floor(n/4)*64;
+   c.fillStyle='#171d21';c.fillRect(x,y,256,64);c.fillStyle='#eeeadd';c.fillRect(x+5,y+5,246,54);
+   c.fillStyle='#171d21';c.font='bold 41px sans-serif';c.fillText('А'+(107+n*23)+' РТ',x+11,y+47,177);
+   c.fillRect(x+195,y+4,3,55);c.font='bold 31px sans-serif';c.fillText('17',x+205,y+36);
+   c.fillStyle='#3465ab';c.fillRect(x+207,y+41,33,5);c.fillStyle='#c13d2a';c.fillRect(x+207,y+46,33,5)
+  }
+ })
+}
+function shopInterior(scene,fabric){
+ const group=new T.Group();scene.add(group);
+ function board(x,y,z,w,h,label){
+  const map=paintMap(1024,128,c=>{
+   c.fillStyle='#073934';c.fillRect(0,0,1024,128);
+   c.fillStyle='#f8b96c';c.fillRect(10,9,10,110);c.fillRect(1004,9,10,110);
+   c.font='900 92px sans-serif';c.textAlign='center';c.fillStyle='#fff2ca';c.fillText(label,512,97,940)
+  });
+  const sign=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map,toneMapped:false}));
+  sign.position.set(x,y,z);sign.rotation.y=Math.PI;group.add(sign)
+ }
+ board(18,2.88,15.28,7.88,.70,'ПРОДУКТЫ   •   24 ЧАСА');
+ board(18,2.49,20.10,2.34,.53,'КАССА');
+ board(15.26,2.49,20.10,2.34,.53,'СЭНДВИЧ   30 ₽');
+ board(20.74,2.49,20.10,2.34,.53,'НАПИТКИ');
+ const cashier=resident(fabric);cashier.group.position.set(18,.12,19.5);cashier.group.rotation.y=Math.PI;
+ cashier.pose({col:'#32766a',skin:'#e0b088'},false);group.add(cashier.group);
+ const lamp=new T.PointLight(0xffe6bc,0,5.6,1.65);lamp.position.set(18,2.92,17.92);group.add(lamp);
+ return ({groundHeight,p,inside})=>{
+  const d=Math.hypot(p.x-18,p.z-18);
+  group.position.y=groundHeight(18,18);group.visible=d<85;
+  lamp.intensity=inside?15:10*clamp((18-d)/9,0,1)
+ }
+}
+
 export function createDistrict(canvas){
  const renderer=new T.WebGLRenderer({canvas,antialias:false,alpha:false});
  renderer.toneMapping=T.ACESFilmicToneMapping;
@@ -307,7 +383,7 @@ export function createDistrict(canvas){
  scene.environment=pmrem.fromScene(room,.05).texture;room.dispose();pmrem.dispose();
  scene.fog=new T.FogExp2(0xaabdc9,.007);
  const standard=(o={})=>new T.MeshStandardMaterial({vertexColors:true,roughness:.88,side:T.DoubleSide,...o});
- const mats=[standard(),standard({color:0x57595b}),standard({color:0xb38570}),standard({color:0x788352}),standard({metalness:.4,roughness:.18}),standard({metalness:.52,roughness:.28}),standard({emissive:0xffbc70}),standard({roughness:1})];
+ const mats=[standard(),standard({color:0x57595b}),standard({color:0xb38570}),standard({color:0x788352}),standard({metalness:.4,roughness:.18}),standard({metalness:.52,roughness:.28}),standard({emissive:0xffecc9,emissiveMap:apartmentWindows()}),standard({roughness:1}),standard({map:plateMap(),roughness:.48})];
  const fixed=batch(scene,mats),moving=batch(scene,mats,true),streets=streetLighting(scene,camera);
  const sky=new T.Mesh(new T.SphereGeometry(290,32,20),new T.ShaderMaterial({
   uniforms:{horizon:{value:scene.fog.color},zenith:{value:new T.Color()},sunVec:{value:new T.Vector3()},light:{value:1}},
@@ -331,7 +407,7 @@ export function createDistrict(canvas){
   }));scene.add(lamp,lamp.target,volume);return {side,lamp,volume}
  });
  const loader=new GLTFLoader(),textures=new T.TextureLoader(),fleet=new Map(),people=[];
- const fabric=weave();
+ const fabric=weave(),storefront=shopInterior(scene,fabric);
  let world,count=0,loaded=false,maps=0,width=0,height=0;
  function install(name,gltf){
   const concept=name==='CarConcept',model=gltf.scene,group=concept?fit(model,'z',4.72):model;
@@ -408,7 +484,7 @@ export function createDistrict(canvas){
   if(o.down||o.eviction||o.police||o.pose||o.cop||(!player&&count>=8)||Math.hypot(o.x-world.p.x,o.z-world.p.z)>34)return false;
   const index=player?0:++count;
   if(!people[index]){
-   people[index]=resident(fabric);scene.add(people[index].group);
+   people[index]=resident(fabric,player);scene.add(people[index].group);
   }
   const {group,pose}=people[index];pose(o,walking);
   group.position.set(o.x,world.groundHeight(o.x,o.z)+.08,o.z);group.rotation.y=o.a;group.visible=true;
@@ -438,7 +514,8 @@ export function createDistrict(canvas){
   sun.position.copy(sun.target.position).addScaledVector(u.sunVec.value,78);
   renderer.shadowMap.enabled=qualityMode!=='eco';
   mats[1].roughness=.91-.53*wetness;
-  streets(state);
+  mats[6].emissiveIntensity=.19+1.29*(1-daylight);
+  storefront(state);streets(state);
   for(const {lamp,volume,side} of lamps){
    const amount=driving?clamp((.76-daylight)*2,0,1):0;
    lamp.intensity=120*amount;volume.visible=amount>0;
