@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
-import {clone} from './vendor/utils/SkeletonUtils.js';
+
 import {RoomEnvironment} from './vendor/RoomEnvironment.js';
 
 const assetRoot='https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/6927e3f720516e33929f0361d564a2c075f4b3d2/Models/';
@@ -58,6 +58,108 @@ function fit(obj,axis,size){
  group.scale.setScalar(size/dim[axis]);return group
 }
 
+// Local human rig in metres. All parts share a single skinned draw call.
+// The upper half of the texture is fabric, the lower half is reserved for skin and trim.
+function weave(){
+ const data=new Uint8Array(128*128*4);
+ let seed=73;
+ for(let y=0;y<128;y++)for(let x=0;x<128;x++){
+  seed=seed*16807%2147483647;
+  const grain=seed/2147483647;
+  const seam=x%64<2||y===67||y===119;
+  const value=y<64?252+grain*3:seam?154+grain*38:201+grain*36+12*Math.sin((x+y)*1.57)+6*Math.cos(y*.63);
+  data.set([value,value,value,255],4*(128*y+x));
+ }
+ const map=new T.DataTexture(data,128,128);
+ map.generateMipmaps=true;map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;map.needsUpdate=true;
+ return map
+}
+function resident(map){
+ const bones=[],pos=[],uv=[],normals=[],indices=[],weights=[],tris=[],tints=[],colors=[];
+ function bone(parent,x,y,z){
+  const b=new T.Bone();b.position.set(x,y,z);if(parent)parent.add(b);bones.push(b);return bones.length-1
+ }
+ const root=bone(null,0,0,0),spine=bone(bones[root],0,.88,0),head=bone(bones[spine],0,.60,0);
+ const parts=[];
+ function add(g,joint,color,cloth=false){
+  const a=g.attributes,offset=pos.length/3,base=new T.Color(color);
+  for(let i=0;i<a.position.count;i++){
+   pos.push(a.position.getX(i),a.position.getY(i),a.position.getZ(i));
+   normals.push(a.normal.getX(i),a.normal.getY(i),a.normal.getZ(i));
+   uv.push(a.uv.getX(i),cloth?.51+.46*a.uv.getY(i):.1);
+   indices.push(joint,0,0,0);weights.push(1,0,0,0);
+   colors.push(base.r,base.g,base.b);
+   if(color==='#496b92'||color==='#c7ab90'||color==='#332921')tints.push([offset+i,color]);
+  }
+  for(const k of g.index.array)tris.push(offset+k);
+  g.dispose()
+ }
+ function oval(j,c,x,y,z,w,h,d,cloth=false){
+  add(new T.SphereGeometry(1,12,9).scale(w,h,d).translate(x,y,z),j,c,cloth)
+ }
+ function tube(j,c,x,z,depth,profile){
+  add(new T.LatheGeometry(profile.map(([y,r])=>new T.Vector2(r,y)),16).scale(1,1,depth).translate(x,0,z),j,c,true)
+ }
+ const coat='#496b92',skin='#c7ab90',hair='#332921',pants='#35414b',trim='#24282e';
+ oval(root,pants,0,.865,0,.182,.145,.131,true);
+ tube(spine,coat,0,0,.68,[[.821,0],[.825,.184],[.86,.19],[.94,.184],[1.06,.165],[1.25,.211],[1.345,.225],[1.39,.175],[1.415,.094],[1.42,0]]);
+ tube(spine,trim,0,0,.85,[[1.36,.109],[1.434,.111],[1.435,.076]]);
+ oval(spine,trim,0,1.119,.129,.009,.265,.017);
+ oval(spine,skin,0,1.446,0,.071,.105,.069);
+ oval(head,skin,0,1.603,.018,.118,.155,.122);
+ oval(head,hair,0,1.68,-.009,.127,.1,.132);
+ oval(head,hair,0,1.606,-.063,.118,.12,.07);
+ oval(head,skin,0,1.579,.139,.021,.033,.019);
+ oval(head,'#884e43',0,1.532,.129,.036,.006,.007);
+ for(const side of [-1,1]){
+  const x=.101*side,arm=.237*side;
+  oval(head,skin,.117*side,1.59,0,.018,.033,.023);
+  oval(head,trim,.046*side,1.607,.13,.017,.008,.006);
+  oval(head,hair,.046*side,1.632,.129,.031,.006,.006);
+  const hip=bone(bones[root],x,.87,0),knee=bone(bones[hip],0,-.394,.01);
+  const foot=bone(bones[knee],0,-.392,-.01);
+  const shoulder=bone(bones[spine],arm,.438,0),elbow=bone(bones[shoulder],.035*side,-.281,0);
+  parts.push({side,foot:bones[foot],hip:bones[hip],knee:bones[knee],shoulder:bones[shoulder],elbow:bones[elbow]});
+  tube(hip,pants,x,0,1.14,[[.425,0],[.45,.071],[.506,.081],[.757,.094],[.879,.091],[.921,0]]);
+  tube(knee,pants,x,0,1.1,[[.09,0],[.106,.066],[.22,.058],[.38,.074],[.48,.073],[.51,0]]);
+  oval(foot,trim,x,.084,.055,.079,.077,.148);
+  oval(foot,'#8e8879',x,.031,.061,.079,.024,.149);
+  oval(shoulder,coat,arm,1.30,0,.085,.097,.097,true);
+  tube(shoulder,coat,arm+.016*side,0,1.06,[[1.002,0],[1.018,.064],[1.21,.075],[1.316,.082],[1.37,0]]);
+  tube(elbow,coat,arm+.035*side,0,1.07,[[.77,0],[.783,.052],[.925,.063],[1.042,.065],[1.067,0]]);
+  oval(elbow,skin,arm+.035*side,.739,.012,.044,.086,.055)
+ }
+ const geometry=new T.BufferGeometry();
+ for(const [name,array,size] of [['position',pos,3],['normal',normals,3],['color',colors,3],['uv',uv,2],['skinWeight',weights,4]])geometry.setAttribute(name,new T.Float32BufferAttribute(array,size));
+ geometry.setAttribute('skinIndex',new T.Uint16BufferAttribute(indices,4));geometry.setIndex(tris);
+ const group=new T.SkinnedMesh(geometry,new T.MeshStandardMaterial({map,vertexColors:true,roughness:.91,side:T.DoubleSide}));
+ group.add(bones[root]);group.bind(new T.Skeleton(bones));group.castShadow=group.receiveShadow=true;group.frustumCulled=false;
+ let last='';
+ function pose(o,walking){
+  const hue=o.col||coat,tone=o.skin||skin,key=hue+tone;
+  if(last!==key){
+   const variant=parseInt(hue.slice(1),16)%4;
+   const palette={[coat]:new T.Color(hue),[skin]:new T.Color(tone),[hair]:new T.Color([0x362619,0x191719,0x71503b,0x52463d][variant])};
+   const attr=geometry.attributes.color;
+   for(const [i,id] of tints){const c=palette[id];attr.setXYZ(i,c.r,c.g,c.b)}
+   attr.needsUpdate=true;last=key;
+   bones[head].scale.set(.96+.035*variant,1,.98+.018*variant);
+  }
+  const phase=o.walk||0,swing=walking?Math.sin(phase):0;
+  bones[spine].rotation.y=swing*.095;bones[head].rotation.y=-swing*.07;
+  for(const {side,hip,knee,foot,shoulder,elbow} of parts){
+   hip.rotation.x=-side*swing*.405;
+   knee.rotation.x=walking?.045+.44*Math.max(0,side*Math.cos(phase)):0;
+   foot.rotation.x=-hip.rotation.x-knee.rotation.x;
+   shoulder.rotation.x=side*swing*.36;elbow.rotation.x=-.14-Math.max(0,-side*swing)*.24;
+  }
+  // Ground the lower shoe even during the single-support phase.
+  const drop=Math.max(...parts.map(p=>.394*Math.cos(p.hip.rotation.x)+.392*Math.cos(p.hip.rotation.x+p.knee.rotation.x)+.01*(Math.sin(p.hip.rotation.x)-Math.sin(p.hip.rotation.x+p.knee.rotation.x))));
+  bones[root].position.y=drop-.793;
+ }
+ return {group,pose}
+}
+
 export function createDistrict(canvas){
  const renderer=new T.WebGLRenderer({canvas,antialias:false,alpha:false});
  renderer.toneMapping=T.ACESFilmicToneMapping;
@@ -95,7 +197,8 @@ export function createDistrict(canvas){
   }));scene.add(lamp,lamp.target,volume);return {side,lamp,volume}
  });
  const loader=new GLTFLoader(),textures=new T.TextureLoader(),fleet=new Map(),people=[];
- let world,prev=0,dt=0,count=0,rig,loaded=false,maps=0,width=0,height=0;
+ const fabric=weave();
+ let world,count=0,loaded=false,maps=0,width=0,height=0;
  function install(name,gltf){
   const concept=name==='CarConcept',model=gltf.scene,group=concept?fit(model,'z',4.72):model;
   const wheels=[],doors=[],paint=new Set();
@@ -108,7 +211,11 @@ export function createDistrict(canvas){
    if(m.transmission>0){m.transmission=0;m.transparent=true;m.opacity=.49;m.depthWrite=false}
    if(m.name==='Paint'||m.name.startsWith('Paint 1'))paint.add(m);
   });
-  group.visible=false;scene.add(group);fleet.set(name,{group,wheels,doors,paint,concept});
+  const roof=new T.Box3().setFromObject(group).max.y;
+  const sign=new T.Mesh(new T.BoxGeometry(.8,.21,.33),new T.MeshStandardMaterial({color:0xe9a343}));
+  sign.position.set(0,(roof+.095)/group.scale.y,-.2/group.scale.z);
+  group.add(sign);
+  group.visible=false;scene.add(group);fleet.set(name,{group,wheels,doors,paint,concept,sign});
  }
  async function remote(name){
   const path=name+'/glTF-Binary/'+name+'.glb';
@@ -132,49 +239,51 @@ export function createDistrict(canvas){
  function load(){
   for(const name of ['compact','wagon'])loader.loadAsync('./remastered/'+name+'.glb').then(g=>install(name,g)).catch(console.warn);
   remote('CarConcept').then(g=>install('CarConcept',g)).catch(console.warn);
-  remote('CesiumMan').then(g=>{if(g.animations.length)rig=g}).catch(console.warn);
   materials().catch(console.warn);
  }
  function statusLine(el){
-  if(el)el.textContent='Three.js · GLB '+fleet.size+'/3 · текстуры '+maps+'/8 · скелет '+(rig?'✓':'—')
+  if(el)el.textContent='Three.js · GLB '+fleet.size+'/3 · текстуры '+maps+'/8 · жители ✓'
  }
  const xAxis=new T.Vector3(1,0,0),yAxis=new T.Vector3(0,1,0),zAxis=new T.Vector3(0,0,1),q=new T.Quaternion();
  function vehicle(c){
-  if(c.cop||c.hp<48||world.job==='shift'||!c.owned||c.front>5||c.side>5||c.rear>5)return false;
+  if(c.cop||!c.owned)return false;
   const car=fleet.get(['compact','wagon'].includes(c.model)?c.model:'CarConcept');
-  if(!car||Math.hypot(c.x-world.p.x,c.z-world.p.z)>65||(!car.concept&&c.door>.01))return false;
+  if(!car||Math.hypot(c.x-world.p.x,c.z-world.p.z)>65)return false;
   const {group,wheels,doors,paint,concept}=car;
+  car.sign.visible=c===world.driving&&world.job==='shift';
   group.visible=true;
   const terrain=world.groundHeight,dx=Math.sin(c.a),dz=Math.cos(c.a);
   group.position.set(c.x,terrain(c.x,c.z)+.09,c.z);
   group.rotation.set(-Math.atan((terrain(c.x+dx,c.z+dz)-terrain(c.x-dx,c.z-dz))*.5),c.a,Math.atan((terrain(c.x+dz,c.z-dx)-terrain(c.x-dz,c.z+dx))*.5),'YXZ');
-  for(const m of paint)m.color.set(c.col);
+  // Damage affects finish, never the choice of body or texture.
+  const wear=clamp(1-c.hp/100,0,1);
+  for(const m of paint){
+   m.userData.originalRoughness??=m.roughness;
+   m.roughness=T.MathUtils.lerp(m.userData.originalRoughness,.86,wear);
+   m.color.set(c.col).multiplyScalar(1-.38*wear);
+  }
   for(const [o,base,front] of wheels){
    o.quaternion.copy(base).premultiply(q.setFromAxisAngle(xAxis,c.spin||0));
    if(front)o.quaternion.premultiply(q.setFromAxisAngle(concept?zAxis:yAxis,c.steer||0))
   }
-  for(const [o,base,side] of doors)o.quaternion.copy(base).premultiply(q.setFromAxisAngle(zAxis,-side*(c.doorSide===side?c.door||0:0)));
+  for(const [o,base,side] of doors){o.visible=!c.missingDoors?.[side];o.quaternion.copy(base).premultiply(q.setFromAxisAngle(zAxis,-side*(c.doorSide===side?c.door||0:0)));}
   return true
  }
  function walker(o,walking){
-  if(!rig||o.down||o.eviction||o.police||o.pose||o.cop||count>=6||Math.hypot(o.x-world.p.x,o.z-world.p.z)>25)return false;
-  const index=o===world.p?0:++count;
+  const player=o===world.p;
+  if(o.down||o.eviction||o.police||o.pose||o.cop||(!player&&count>=8)||Math.hypot(o.x-world.p.x,o.z-world.p.z)>34)return false;
+  const index=player?0:++count;
   if(!people[index]){
-   const model=clone(rig.scene),group=fit(model,'y',1.8);
-   model.traverse(n=>{if(n.isMesh)n.castShadow=n.receiveShadow=true});
-   const mixer=new T.AnimationMixer(model),action=mixer.clipAction(rig.animations[0]).play();
-   people[index]={group,mixer,action};scene.add(group);
+   people[index]=resident(fabric);scene.add(people[index].group);
   }
-  const {group,mixer,action}=people[index];
-  action.timeScale=walking?clamp((o.walkSpeedActual||o.v||1.7)/1.65,.63,2.4):0;
-  if(!walking)action.time=action.getClip().duration*.25;
-  mixer.update(dt);group.position.set(o.x,world.groundHeight(o.x,o.z)+.08,o.z);group.rotation.y=o.a;group.visible=true;
+  const {group,pose}=people[index];pose(o,walking);
+  group.position.set(o.x,world.groundHeight(o.x,o.z)+.08,o.z);group.rotation.y=o.a;group.visible=true;
   return true
  }
  function begin(state){
   world=state;
   const {w,h,eye,target,fov,sunDir,daylight,dusk,wetness,elapsed,p,driving,groundHeight,qualityMode}=state;
-  count=0;dt=clamp(elapsed-prev,0,.1);prev=elapsed;
+  count=0;
   for(const entry of fleet.values())entry.group.visible=false;
   people.forEach(a=>a.group.visible=false);
   if(w!==width||h!==height){

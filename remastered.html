@@ -41,7 +41,7 @@
 <script type="importmap">{"imports":{"three":"./remastered/vendor/three.module.min.js"}}</script>
 <script type="module">
 try {
- const {createDistrict}=await import('./remastered/renderer.js');
+ const {createDistrict}=await import('./remastered/renderer.js?v=15.1');
  window.createDistrict=createDistrict;
  await import('./remastered/game.js');
 } catch(error){window.__r17Boot.fail('Three.js',error)}
