@@ -669,7 +669,7 @@ function scarePed(p,gunshot){
  p.fearX=player.x;p.fearZ=player.z;p.talk=0;p.navGoal=null
 }
 function frighten(c,direct){
- if(!c.ai||!c.hasDriver||c.driverOut||c.hp<=0||c.bail)return;
+ if(!c.ai||!c.hasDriver||c.driverOut||c.hp<=0||c.bail||c.crash&&!direct)return;
  if(!c.nerves){
   c.temper??=rnd();
   const mode='swerve';
@@ -691,11 +691,72 @@ function observeStreet(dt){
  if(q.person&&!q.person.police)scarePed(q.person,false);
  if(sight.time>.62&&!wanted&&(q.person||q.car?.hasDriver)&&cars.some(c=>c.cop&&!c.driverOut&&c.hp>0&&Math.hypot(c.x-player.x,c.z-player.z)<25&&canSeePlayer(c.officer||c)))raiseWanted(1)
 }
-function bailOut(c){
+// Secondary impacts refresh the reaction only if they are stronger.
+function collisionReaction(c,source,force){
+ if(!c||!c.ai||!c.hasDriver||c.driverOut||c.bail||c===driving||force<1.6)return;
+ if(c.crash&&c.crash.force>=force&&c.crash.age<1.5)return;
+ const side=(source.x-c.x)*Math.cos(c.a)-(source.z-c.z)*Math.sin(c.a);
+ const mode=force>=8||c.hp<32?'flee':force>=4?'inspect':'protest';
+ c.crash={mode,force,age:0,side:side<0?-1:1,source,look:0,duck:0,attempt:0};
+ c.flinch=.48;c.brake=1;c.nerves=null;c.giveWay=0;c.wait=0;
+ c.hornAt=elapsed+4;c.hazards=mode==='protest'?2.4:10;
+ if(force>5)for(const p of peds){
+  if(!p.down&&!p.bail&&!p.eviction&&Math.hypot(p.x-c.x,p.z-c.z)<7){
+   p.fearX=c.x;p.fearZ=c.z;p.fear=2.7;p.talk=0;p.cower=.25
+  }
+ }
+}
+function afterCollision(c,dt){
+ const event=c.crash;
+ if(!event)return;
+ if(!c.ai||!c.hasDriver||c.driverOut||c.nerves?.direct){c.crash=null;return}
+ event.age+=dt;
+ event.duck=mixStep(event.duck,event.age<.45?.86:0,dt,.12);
+ event.look=mixStep(event.look,event.age>.36?event.side*.98:0,dt,.16);
+ if(!event.horn&&event.age>.27){
+  event.horn=true;if(Math.hypot(c.x-player.x,c.z-player.z)<32)sfx('horn',.72,c)
+ }
+ if(c.recover>0)return;
+ c.brake=1;
+ if(Math.abs(c.s)>.12){
+  c.s=Math.sign(c.s)*Math.max(0,Math.abs(c.s)-8*dt);
+  if(c.s)moveCar(c,dt);
+  return
+ }
+ c.s=0;c.accel=0;
+ if(event.mode==='protest'){
+  if(event.age>1.85){c.crash=null;c.brake=0;c.displaced=true}
+  return
+ }
+ if(event.age<1.25||event.attempt>elapsed||Math.hypot(c.kx||0,c.kz||0)>.18)return;
+ event.attempt=elapsed+.4;
+ if(bailOut(c,event)){
+  c.crash=null;c.hazards=14
+ }else if(event.age>6&&c.hp>0){
+  c.crash=null;c.brake=0;c.displaced=true
+ }
+}
+function checkWreck(p,dt){
+ const event=p.inspect;
+ if(!event)return false;
+ const c=event.car;
+ if(p.down||p.fear>0||p.recoil>0||p.counter||c===driving||Math.abs(c.s)>.45||approachingCar(p)||equipped&&Math.hypot(player.x-p.x,player.z-p.z)<8){
+  p.inspect=null;p.gesture=0;
+  if(!p.down&&!p.counter&&!p.recoil){p.fear=3;p.fearX=c.x;p.fearZ=c.z}
+  return false
+ }
+ event.age+=dt;
+ const point=event.age<1.2?c:event.source;
+ p.a+=turn(p.a,Math.atan2(point.x-p.x,point.z-p.z))*Math.min(1,dt*7);
+ p.active=false;p.gesture=event.age<1.2?0:Math.sin(Math.PI*clamp((event.age-1.2)/2.4,0,1));
+ if(event.age>=4.2){p.inspect=null;p.gesture=0;attachSidewalk(p)}
+ return true
+}
+function bailOut(c,incident=null){
  const spot=[exitSpot(c,1),exitSpot(c,-1)].find(o=>o&&Math.hypot(o.x-player.x,o.z-player.z)>.87&&pedDynamicFree(null,o.x,o.z));
  if(!spot)return false;
  const seat=driverSeat(c),sill=personAt(c,spot.side,.18,1.55);
- const p={...driverLook(c),...seat,pose:'seatExit',poseBlend:1,a:c.a,walk:0,v:1.55,active:false,bail:{c,seat,sill,spot,t:0},car:c};
+ const p={...driverLook(c),...seat,pose:'seatExit',poseBlend:1,a:c.a,walk:0,v:1.55,active:false,bail:{c,seat,sill,spot,t:0,incident},car:c};
  c.bail=true;c.hasDriver=false;c.ai=false;c.s=0;c.nerves=null;c.doorSide=spot.side;
  peds.push(p);sfx('dooropen',.38,c);return true
 }
@@ -706,10 +767,13 @@ function stepExit(p,dt){
  p.poseBlend=1-smooth01((t-.38)/.4);
  if(t>=1){
   c.bail=false;c.door=0;c.alarm=3;c.beep=0;p.car=null;p.bail=null;p.pose=null;
-  p.fear=6;p.fearX=player.x;p.fearZ=player.z;p.active=true;sfx('door',.42,c)
+  if(b.incident?.mode==='inspect'){p.inspect={car:c,age:0,source:b.incident.source};p.active=false}
+  else{p.fear=6;p.fearX=b.incident?c.x:player.x;p.fearZ=b.incident?c.z:player.z;p.active=true}
+  sfx('door',.42,c)
  }
 }
 function tickIncident(c,dt){
+ c.hazards=Math.max(0,(c.hazards||0)-dt);afterCollision(c,dt);
  c.flinch=Math.max(0,(c.flinch||0)-dt);
  if(c.alarm>0){
   c.alarm=Math.max(0,c.alarm-dt);c.beep-=dt;
@@ -764,7 +828,7 @@ function clearCabinDamage(c){
  c.flats={};c.glass={};c.alarm=0;c.flinch=0;c.nerves=null;c.driverOut=false;c.slump=0;c.coast=false;c.driverHP=50
 }
 function signalLamps(out,c){
- const danger=c.alarm>0||c.driverOut||c.nerves?.started&&['yield','bail'].includes(c.nerves.mode);
+ const danger=c.hazards>0||c.alarm>0||c.driverOut||c.nerves?.started&&['yield','bail'].includes(c.nerves.mode);
  const side=danger?0:c.laneOffset&&Math.abs(c.laneGoal-c.laneOffset)>.10?Math.sign(c.laneGoal-c.laneOffset):0;
  const reverse=c.s<-.15;
  if(!reverse&&(!(danger||side)||elapsed%.78>.38))return;
@@ -797,14 +861,14 @@ function updateContextHUD(){
  resist.hidden=!arrestScene||arrestScene.age>=1.6;
  const locked=weaponLocked();
  const opponent=peds.some(nearbyTarget)||combatOfficers().some(nearbyTarget);
- const inReach=!locked&&!equipped&&(opponent||props.some(o=>o.alive&&propDistance(o,player.x,player.z)<2.1));
+ 
  root.querySelector('.hand').hidden=!driving||!!transition||!!arrestScene||(Math.abs(driving.s)<1&&!keys.hand);
  root.querySelector('.weapon-row').hidden=locked;
  root.querySelector('.honk').hidden=!driving;root.querySelector('.quick').hidden=!!transition||!!arrestScene||!!panel||mapOpen;
- if(fireButton){fireButton.hidden=locked||(!equipped&&!inReach);fireButton.dataset.mode=equipped?'fire':'melee';fireButton.setAttribute?.('aria-label',equipped?'Выстрел':'Удар')}
+ if(fireButton){fireButton.hidden=locked||mapOpen||!!shot;fireButton.dataset.mode=equipped?'fire':'melee';fireButton.setAttribute?.('aria-label',equipped?'Выстрел':'Удар')}
  const rb=root.querySelector('.reload-weapon');if(rb){rb.hidden=weaponLocked()||!equipped||ammo>=ws.cap||!weaponStocks[weaponIndex]?.reserve;rb.disabled=reloadIndex>=0}
  if(aimButton){
-  aimButton.hidden=locked||!equipped&&!opponent&&!player.guard;
+  aimButton.hidden=locked||mapOpen||!!shot||!equipped&&!opponent&&!player.guard;
   aimButton.dataset.mode=equipped?'aim':'guard';
   aimButton.setAttribute?.('aria-label',equipped?'Прицел':'Удерживать блок');
   aimButton.setAttribute?.('aria-pressed',String(equipped?aiming:!!player.guard))
@@ -1725,19 +1789,12 @@ function makeRoom(c,dt){
  c.brake=1;
  if(c.s>.01){
   c.s=Math.max(0,c.s-dt*7);const delta=c.s*dt;
-  const q=lanePoint(c.route,c.progress+delta,c.laneOffset);
-  if(!carHit(q.x,q.z,q.a,c)&&!occupiedByWalker(c,q,.6)){
-   c.x=q.x;c.z=q.z;c.a=q.a;c.progress=(c.progress+delta)%c.route.len
-  }else c.s=0;
+  if(!rollStraight(c,delta,dt))c.s=0;
   return true
  }
  const step=Math.min(1.45,-c.s+dt*2.7)*dt;
- const q=lanePoint(c.route,c.progress-step,c.laneOffset),behind=lanePoint(c.route,c.progress-step-.65,c.laneOffset);
- if(!rearGap(c,0)||carHit(q.x,q.z,q.a,c)||carHit(behind.x,behind.z,behind.a,c)||occupiedByWalker(c,behind,.62)){
-  c.s=0;return true
- }
- c.s=-step/dt;c.backing=(c.backing||0)+step;c.progress=(c.progress-step+c.route.len)%c.route.len;
- c.x=q.x;c.z=q.z;c.a=q.a;return true
+ if(!rearGap(c,0)||!rollStraight(c,-step,dt)){c.s=0;return true}
+ c.s=-step/dt;c.backing=(c.backing||0)+step;return true
 }
 function passSpeed(c,dt){
  const current=lanePoint(c.route,c.progress,c.laneOffset),turnSoon=Math.abs(turn(current.a,getRoute(c.route,c.progress+10).a))>.25;
@@ -1761,27 +1818,46 @@ function occupiedByWalker(c,q,r){
  const footprint={...q,model:c.model};
  return (!driving&&nearCar(player.x,player.z,footprint,r))||peds.some(o=>!o.down&&nearCar(o.x,o.z,footprint,r))
 }
-// Parametric lane change. The body follows the tangent, steering follows curvature.
+// The route supplies a steering target only. Integrate the car's own position,
+// including while backing out. No travel means no change of heading.
+function advanceTraffic(c,travel,desired,dt){
+ const wheelbase=3.14*profile(c).l;
+ const steer=clamp(desired,-.72,.72);
+ const wheel=(c.steer||0)+clamp(steer-(c.steer||0),-dt*3.7,dt*3.7);
+ const delta=travel*Math.tan(wheel)/wheelbase;
+ const mid=c.a+delta*.5;
+ return {x:c.x+travel*Math.sin(mid),z:c.z+travel*Math.cos(mid),nextA:c.a+delta,steer:wheel}
+}
 function trafficStep(c,travel,dt){
- const offset=c.laneOffset||0,goal=c.laneGoal||0;
- let step=travel,off=offset,angle=0,dist=c.arcDist||0;
+ const offset=c.laneOffset||0,goal=c.laneGoal||0,base=getRoute(c.route,c.progress);
  const from=c.arcStart??offset,length=c.laneReturning?11:8.6;
- if(offset&&c.indicate<=0&&goal!==offset){
-  // Raised cosine, with distance along the road as its parameter.
-  const amp=(goal-from)*.5,rate=Math.PI/length;
-  for(let i=0;i<3;i++){
-   const slope=amp*rate*Math.sin(Math.min(Math.PI,(dist+step*.5)*rate));
-   step=travel/Math.hypot(1,slope)
-  }
-  dist=Math.min(length,dist+step);
-  off=dist===length?goal:from+amp*(1-Math.cos(rate*dist));
-  angle=Math.atan(amp*rate*Math.sin(rate*dist))
+ const changing=offset&&c.indicate<=0&&goal!==offset;
+ const origin=c.arcDist||0;
+ function lateral(distance){
+  if(!changing)return offset;
+  if(origin+distance>=length)return goal;
+  return from+(goal-from)*.5*(1-Math.cos(Math.PI*(origin+distance)/length))
  }
- const q=lanePoint(c.route,c.progress+step,off);
- const yaw=turn(c.a,q.a+angle);
- const nextA=c.a+(offset?yaw:yaw*(1-Math.exp(-dt*9)));
- const steer=clamp(Math.atan(3.14*profile(c).l*turn(c.a,nextA)/Math.max(.001,travel)),-.59,.59);
- return {step,off,x:q.x,z:q.z,nextA,steer,dist,from}
+ const wheelbase=3.14*profile(c).l;
+ const preview=changing?2.45:clamp(3.9+Math.abs(c.s)*.16,4,5.6);
+ const q=lanePoint(c.route,c.progress+preview,lateral(preview));
+ const dx=q.x-c.x,dz=q.z-c.z,across=dx*Math.cos(c.a)-dz*Math.sin(c.a);
+ const steering=Math.atan2(2*wheelbase*across,Math.max(1,dx*dx+dz*dz));
+ const motion=advanceTraffic(c,travel,steering,dt);
+ const along=(motion.x-base.x)*Math.sin(base.a)+(motion.z-base.z)*Math.cos(base.a);
+ // At a bend the centre cuts inside the polyline. Advance the guide past the vertex.
+ const bend=Math.abs(turn(base.a,q.a))>.25;
+ const step=clamp(along,bend?travel*.98:0,travel*1.35);
+ return {...motion,step,off:lateral(step),dist:origin+(changing?step:0),from}
+}
+function rollStraight(c,delta,dt){
+ const motion=advanceTraffic(c,delta,0,dt);
+ const {x,z,nextA:a}=motion;
+ const gap=delta<0?-.64:0;
+ const spot={x:x+Math.sin(a)*gap,z:z+Math.cos(a)*gap,a};
+ if(carHit(x,z,a,c)||carHit(spot.x,spot.z,a,c)||occupiedByWalker(c,spot,.62))return false;
+ c.x=x;c.z=z;c.a=a;c.steer=motion.steer;c.progress=(c.progress+delta+c.route.len)%c.route.len;
+ return true
 }
 function canChangeLane(c,progress,off){
  if(!rearGap(c,off))return false;
@@ -1983,6 +2059,7 @@ function updatePedestrian(p,dt){
  if(fightBack(p,dt))return;
  if(p.eviction)return;
  if(p.bail){stepExit(p,dt);return}
+ if(checkWreck(p,dt))return;
  if(hearHorn(p,dt))return;
  if(p.cower>0&&!p.down&&!approachingCar(p)){
   p.cower=Math.max(0,p.cower-dt);p.active=false;p.pose=p.cower?'cower':null;
@@ -2165,6 +2242,8 @@ function resolveImpact(c,hit,nx,nz){
  const tang=(n[0]*Math.cos(c.a)-n[1]*Math.sin(c.a)),spin=tang*rel*.045;
  applyImpulse(c,next[0]*.89,next[1]*.89,spin);
  if(other){applyImpulse(other,(u[0]+I/om*n[0])*.92,(u[1]+I/om*n[1])*.92,-spin*.85);other.stall=.5}
+ if(c.cool<=0)collisionReaction(c,other||hit,I/m);
+ if(other&&other.cool<=0)collisionReaction(other,c,I/om);
  if(c.cool<=0&&rel>2.6){
  const impactSpeed=I/m;const d=clamp(Math.round(impactSpeed*1.48+impactSpeed*impactSpeed*.035),1,60);damage(c,d,zone);
  if(zone==='side'||c.door>.4)doorImpact(c,d,hit.x,hit.z);
@@ -2349,7 +2428,7 @@ function enter(){
    const q=personAt(nearest,spot.side,Math.sign(along)*(ext.l+.5),ext.w+.64);
    if(!solid(q.x,q.z,nearest,.34))corner=q
   }
-  nearest.ai=false;nearest.nerves=null;nearest.coast=false;nearest.alarm=0;nearest.recover=0;nearest.kx=nearest.kz=nearest.yaw=0;nearest.s=0;nearest.doorSide=spot.side;
+  nearest.ai=false;nearest.nerves=null;nearest.crash=null;nearest.hazards=0;nearest.coast=false;nearest.alarm=0;nearest.recover=0;nearest.kx=nearest.kz=nearest.yaw=0;nearest.s=0;nearest.doorSide=spot.side;
   transition={type:'enter',car:nearest,from:{x:player.x,z:player.z},to:seat,sill,spot:approach,corner,age:0,duration:(wasDriver?2.36:1.22)+(corner?.55:0),side:spot.side,evict};if(wasDriver){message('Водитель выходит!',2);sfx('horn',.45,nearest)}clearKeys();root.querySelector('.enter').textContent='Посадка…';sfx('dooropen',.75,nearest)
  }
 }
@@ -2699,7 +2778,7 @@ function drawOccupants(out,c,loaded){
  const changing=transition?.car===c;
  const hero=driving===c;
  if(changing||hero&&arrestScene||!hero&&(!c.hasDriver||c.officer))return;
- const actor=hero?player:{...driverLook(c),slump:c.slump,flinch:c.flinch,nerves:c.nerves},point=driverSeat(c);
+ const actor=hero?player:{...driverLook(c),slump:c.slump,flinch:c.flinch,nerves:c.crash||c.nerves},point=driverSeat(c);
  if(engine.seat?.(actor,c,point,1))return;
  // Distant occupants stay in the shared geometry batch.
  const first=out.length,old=foundationHeight,m=profile(c);
@@ -3085,7 +3164,7 @@ else if(speed>0)player.walkSpeed=0;
 }
 observeStreet(dt);
 for(let c of cars)if(c.ai){
- if(c.hp<=0){c.s=0;continue}if(c.recover>0)continue;
+ if(c.crash)continue;if(c.hp<=0){c.s=0;continue}if(c.recover>0)continue;
  if(c.displaced){
   const best=nearestRoutePoint(c.route,c.x,c.z),base=getRoute(c.route,best.s);
   const x=c.x-base.x,z=c.z-base.z;
@@ -3095,7 +3174,7 @@ for(let c of cars)if(c.ai){
   if(Math.abs(c.laneOffset)<.02)c.laneOffset=0
  }
  const baseRoute=getRoute(c.route,c.progress);
- if(Math.hypot(c.x-baseRoute.x,c.z-baseRoute.z)>2.2&&!c.laneOffset){const routeNear=nearestRoutePoint(c.route,c.x,c.z);c.progress=routeNear.s;let q=getRoute(c.route,c.progress+3);copDrive(c,q,3.8,dt);continue}
+ if(Math.hypot(c.x-baseRoute.x,c.z-baseRoute.z)>6&&!c.laneOffset){const routeNear=nearestRoutePoint(c.route,c.x,c.z);c.progress=routeNear.s;let q=getRoute(c.route,c.progress+3);copDrive(c,q,3.8,dt);continue}
  const ahead=getRoute(c.route,c.progress+Math.max(4,Math.abs(c.s)*1.1)),near=getRoute(c.route,c.progress+2.6);
  const following=cars.find(o=>o!==c&&(nearCar(ahead.x,ahead.z,o,1.3)||nearCar(near.x,near.z,o,1.4)));
  const walker=!driving&&nearCar(player.x,player.z,{x:ahead.x,z:ahead.z,a:ahead.a,model:c.model},1.0)||peds.some(o=>!o.down&&nearCar(o.x,o.z,{x:ahead.x,z:ahead.z,a:ahead.a,model:c.model},.65));
@@ -3127,15 +3206,19 @@ for(let c of cars)if(c.ai){
  c.s=Math.max(0,c.s+clamp(c.accel*dt,Math.min(0,targetSpeed-c.s),Math.max(0,targetSpeed-c.s)));
  if(c.s<.035&&!targetSpeed)c.s=0;
  const {step,off,x,z,nextA,steer,dist,from}=trafficStep(c,c.s*dt,dt);
- if(step>.001&&!carHit(x,z,nextA,c)&&!streetContact(c,{x,z,a:nextA,model:c.model})&&!peds.some(o=>!o.down&&nearCar(o.x,o.z,{x,z,a:nextA,model:c.model},.55))){
-  c.steer=mixStep(c.steer||0,steer,dt,.082);c.arcDist=dist;c.arcStart=from;
+ const obstacle=c.s*dt>.0001?carHit(x,z,nextA,c):null;
+ if(obstacle?.type==='car'&&c.cool<=0&&c.s>2.6){
+  resolveImpact(c,obstacle,x,z);continue
+ }
+ if(c.s*dt>.0001&&!obstacle&&!streetContact(c,{x,z,a:nextA,model:c.model})&&!peds.some(o=>!o.down&&nearCar(o.x,o.z,{x,z,a:nextA,model:c.model},.55))){
+  c.steer=steer;c.arcDist=dist;c.arcStart=from;
   c.x=x;c.z=z;c.progress=(c.progress+step)%c.route.len;
   if(c.laneOffset){
    c.laneOffset=off;c.passDistance=(c.passDistance||0)+step;
    if(off===0&&c.laneGoal===0){c.laneOffset=0;c.laneReturning=false;c.passDistance=0}
   }
   c.a=nextA;c.stall=0;
- }else if(step>.001){c.s=Math.max(0,c.s-12*dt);c.stall+=dt}
+ }else if(c.s*dt>.0001){c.s=0;c.accel=0;c.stall=(c.stall||0)+dt}
 }
 
 for(let ped of peds)updatePedestrian(ped,dt);

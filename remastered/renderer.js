@@ -200,6 +200,10 @@ function resident(map,protagonist=false){
     elbow.rotation.x=shield?-2.34:-1.73;elbow.rotation.z=-side*(hands?.09:.52)
    }
    if(slump){shoulder.rotation.x+=slump*.62;elbow.rotation.x+=slump*.68}
+   if(o.gesture){
+    shoulder.rotation.x=-o.gesture*(1.1+.2*Math.sin(phase));
+    shoulder.rotation.z=side*.82*o.gesture;elbow.rotation.x=-.25-1.08*o.gesture
+   }
    if(o.guard||strike){
     const extension=strike?.side===side?punch:0;
     shoulder.rotation.x=-1.05-extension*.52;
