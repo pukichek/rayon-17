@@ -162,20 +162,54 @@ function resident(map,protagonist=false){
   if(cockpit)bones[head].scale.setScalar(.001);
   const phase=o.walk||0,swing=walking?Math.sin(phase):0;
   bones[spine].rotation.y=swing*.095;bones[head].rotation.y=-swing*.07;
+  const n=o.nerves,slump=o.fallen?1:(o.slump||0);
+  const passage=Math.sin(Math.PI*sit),reach=o.pose==='pull'?(o.pull||0):0;
+  const duck=n?.duck||0,shock=Math.min(1,(o.flinch||0)*4),hands=n?.started&&n.mode==='yield';
+  const shield=o.pose==='cower',rush=(o.fear>0||o.evicted)&&walking;
+  const hinge=o.entrySide||o.car?.doorSide||0,twist=hinge*passage;
+  bones[spine].rotation.y+=twist*.42;
+  bones[spine].rotation.z=-.16*twist-.13*slump;
+  bones[head].rotation.x=.32*duck+.48*slump+.18*passage+(shield?.46:0);
   for(const {side,hip,knee,foot,shoulder,elbow} of parts){
+   hip.rotation.z=side*passage*.17;hip.rotation.y=twist*.32;
+   shoulder.rotation.z=0;shoulder.rotation.y=0;
    hip.rotation.x=-side*swing*.405-1.54*sit;
    knee.rotation.x=1.19*sit+(walking?.045+.44*Math.max(0,side*Math.cos(phase)):0);
    foot.rotation.x=-hip.rotation.x-knee.rotation.x;
    shoulder.rotation.x=side*swing*.36-sit*(.84+side*turn*.23);
    elbow.rotation.x=-.14-Math.max(0,-side*swing)*.24-.95*sit;
    elbow.rotation.z=-side*.36*sit;
-   if(o.pose==='pull'){shoulder.rotation.x=-1.24;elbow.rotation.x=-.48;elbow.rotation.z=-side*.21}
+   if(passage>.001){
+    hip.rotation.x-=passage*(side===hinge?.35:.65);
+    knee.rotation.x+=.39*passage;
+    shoulder.rotation.x-=passage*(side===hinge?1.09:.35);
+    shoulder.rotation.z=side*passage*.42
+   }
+   if(o.pose==='approach'&&side===o.entrySide){
+    shoulder.rotation.x-=1.29*o.reach;elbow.rotation.x-=.4*o.reach
+   }
+   if(reach){
+    shoulder.rotation.x=-.46-reach*1.12;elbow.rotation.x=-1+reach*.86;elbow.rotation.z=-side*.32
+   }
+   if(rush){hip.rotation.x*=1.35;knee.rotation.x*=1.19;shoulder.rotation.x*=1.7;elbow.rotation.x-=.81}
+   if(shield||hands||duck>.35){
+    shoulder.rotation.x=shield?-1.27:-1.45;shoulder.rotation.z=side*(hands?.64:.23);
+    elbow.rotation.x=shield?-2.34:-1.73;elbow.rotation.z=-side*(hands?.09:.52)
+   }
+   if(slump){shoulder.rotation.x+=slump*.62;elbow.rotation.x+=slump*.68}
+   if(o.armed){
+    const kick=o.kick||0,load=o.load||0;
+    shoulder.rotation.x=-1.18-.17*kick+.64*load;
+    shoulder.rotation.z=-side*.22;elbow.rotation.z=-side*.25;
+    elbow.rotation.x=-.47-.27*kick-load*(side>0?.67:1.75)
+   }
   }
   // Ground the lower shoe even during the single-support phase.
   const drop=Math.max(...parts.map(p=>.394*Math.cos(p.hip.rotation.x)+.392*Math.cos(p.hip.rotation.x+p.knee.rotation.x)+.01*(Math.sin(p.hip.rotation.x)-Math.sin(p.hip.rotation.x+p.knee.rotation.x))));
   bones[root].position.y=(drop-.793)*(1-sit);
-  bones[head].rotation.y+=turn*.37*sit;
-  bones[spine].rotation.x=.045*sit;
+  bones[head].rotation.y+=turn*.37*sit+(n?.look||0)+twist*.43;
+  if(rush)bones[head].rotation.y+=Math.sin(phase*.24)*.39;
+  bones[spine].rotation.x=.045*sit+.48*passage+.53*duck+.77*slump-.18*shock+.4*reach+(shield?.65:rush?.21:0)+(o.armed?.09:0);
  }
  return {group,pose}
 }
@@ -600,7 +634,7 @@ export function createDistrict(canvas){
  let world,count=0,loaded=false,maps=0,width=0,height=0;
  function install(name,gltf){
   const concept=name==='CarConcept',model=gltf.scene,group=concept?fit(model,'z',4.72):model;
-  const wheels=[],doors=[],paint=new Set();
+  const wheels=[],doors=[],panes=[],paint=new Set();
   model.traverse(o=>{
    if(/^Wheel(Front|Rear)[LR]$/.test(o.name))wheels.push([o,o.quaternion.clone(),o.name.includes('Front')]);
    if(/^BodyDoor[LR]Color1$/.test(o.name))doors.push([o,o.quaternion.clone(),o.name.includes('DoorL')?1:-1]);
@@ -610,7 +644,7 @@ export function createDistrict(canvas){
    if(m.transmission>0||/glass|windshield|window/i.test(m.name)){
     if(m.transmission>0)m.transmission=0;
     m.transparent=true;m.opacity=.19;m.depthWrite=false;m.roughness=.12;
-    m.color.set(0xa6c8d6);o.castShadow=false
+    m.color.set(0xa6c8d6);o.castShadow=false;panes.push(o)
    }
    if(m.name==='Paint'||m.name.startsWith('Paint 1'))paint.add(m);
   });
@@ -628,7 +662,11 @@ export function createDistrict(canvas){
   const sign=new T.Mesh(new T.BoxGeometry(.8,.21,.33),new T.MeshStandardMaterial({color:0xe9a343}));
   sign.position.set(0,(roof+.095)/group.scale.y,-.2/group.scale.z);
   group.add(sign);
-  group.visible=false;scene.add(group);fleet.set(name,{layout,group,wheels,doors,paint,concept,sign});
+  const glazing=panes.map(o=>{
+   const mid=new T.Box3().setFromObject(o).getCenter(new T.Vector3());
+   return [o,Math.abs(mid.x)>.38?(mid.x>0?'left':'right'):mid.z>0?'front':'rear']
+  });
+  group.visible=false;scene.add(group);fleet.set(name,{layout,group,wheels,doors,paint,concept,sign,glazing});
  }
  async function remote(name){
   const path=name+'/glTF-Binary/'+name+'.glb';
@@ -665,6 +703,7 @@ export function createDistrict(canvas){
   const car=fleet.get(['compact','wagon'].includes(c.model)?c.model:'CarConcept');
   if(!car||Math.hypot(c.x-world.p.x,c.z-world.p.z)>65)return false;
   const {group,wheels,doors,paint,concept}=car;
+  for(const [mesh,key] of car.glazing)mesh.visible=!c.glass?.[key];
   car.sign.visible=c===world.driving&&world.job==='shift';
   group.visible=true;
   const layout=car.layout;
@@ -698,7 +737,7 @@ export function createDistrict(canvas){
  let seated=0;
  function seat(actor,c,point,amount){
   const hero=actor===world.p,active=hero||actor.pose;
-  if(!active&&(seated>=6||Math.hypot(c.x-world.p.x,c.z-world.p.z)>25))return false;
+  if(!active&&!actor.nerves&&!actor.slump&&(seated>=6||Math.hypot(c.x-world.p.x,c.z-world.p.z)>25))return false;
   const index=hero?0:9+seated++;
   if(!people[index]){
    people[index]=resident(fabric,hero);scene.add(people[index].group)
@@ -711,8 +750,8 @@ export function createDistrict(canvas){
   const hip=height-.15-.91*scale,turn=clamp(c.steer||0,-1,1);
   pose(actor,false,k,turn,hero&&world.cockpit);
   const cs=Math.cos(c.a),sn=Math.sin(c.a),dx=point.x-c.x,dz=point.z-c.z;
-  group.rotation.set(frame.pitch*k,c.a,frame.roll*k,'YXZ');
-  group.position.set(dx*cs-dz*sn,(hip-.87*scale)*k,dx*sn+dz*cs).applyQuaternion(group.quaternion);
+  group.rotation.set(frame.pitch*k,c.a+(actor.doorTurn||0)*Math.PI/2+(actor.entrySide||actor.car?.doorSide||0)*Math.sin(Math.PI*k)*.47,frame.roll*k,'YXZ');
+  group.position.set(dx*cs-dz*sn,(hip-.87*scale)*k,dx*sn+dz*cs).applyEuler(new T.Euler(frame.pitch*k,c.a,frame.roll*k,'YXZ'));
   group.position.x+=c.x;group.position.z+=c.z;
   group.position.y+=T.MathUtils.lerp(world.groundHeight(point.x,point.z)+.08,frame.y,k);
   group.scale.setScalar(scale);group.visible=true;
@@ -720,7 +759,7 @@ export function createDistrict(canvas){
  }
  function walker(o,walking){
   const player=o===world.p;
-  if(o.down||o.eviction||o.police||(o.pose&&!(player&&world.transition&&['approach','pull'].includes(o.pose)))||o.cop||(!player&&count>=8)||Math.hypot(o.x-world.p.x,o.z-world.p.z)>34)return false;
+  if(o.down||o.eviction||o.police||(o.pose&&o.pose!=='cower'&&!(player&&world.transition&&['approach','pull'].includes(o.pose)))||o.cop||(!player&&count>=8)||Math.hypot(o.x-world.p.x,o.z-world.p.z)>34)return false;
   const index=player?0:++count;
   if(!people[index]){
    people[index]=resident(fabric,player);scene.add(people[index].group);
