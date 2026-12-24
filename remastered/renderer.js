@@ -248,17 +248,36 @@ function streetLighting(scene,camera){
     const u=side*1.23*w,v=end*1.57*l;
     shade.stamp(x+cs*u+sn*v,z-sn*u+cs*v,a,.82,1.42,0,0,0,.68)
    }
+   if(c.cop&&c.pursuit&&c.hp>0){
+    const pulse=Math.sin(elapsed*15)>.12,rx=pulse?1:.04,bz=pulse?.04:1;
+    halo.stamp(x,z,0,2.52,1.54,rx,.12,bz,.67*fall,terrain(x,z)+1.98);
+    light.stamp(x+cs*(pulse?.94:-.94),z,a,8.5,8,rx,.1,bz,fall*(.11+night*.19+wetness*.09))
+   }
+   if(c.hp<35&&Math.sin(elapsed*6)>0)for(const side of [-1,1]){
+    const X=x+cs*side*.82-sn*2.6*l,Z=z-sn*side*.82-cs*2.6*l;
+    halo.stamp(X,Z,0,.92,.62,1,.32,.015,fall*.92,terrain(X,Z)+.76)
+   }
    if(c.hp<=0||(!c.hasDriver&&c!==driving&&!c.pursuit))continue;
-   const speed=Math.abs(c.s),prior=history.get(c)||{speed,time:elapsed,until:-1};
+   const speed=Math.abs(c.s);
+   if(wetness>.24&&speed>4&&d<21&&qualityMode!=='eco'){
+    const strength=wetness*clamp((speed-4)/13,0,1)*clamp((21-d)/7,0,1);
+    for(const side of [-1,1])for(let n=0;n<3;n++){
+     const age=(elapsed*2.8+n/3+.13*side)%1+.0;
+     const t=age<0?age+1:age,off=side*(1.22*w+.17*t),trail=Math.sign(c.s)*(1.57*l+t*2.7);
+     const X=x+cs*off-sn*trail,Z=z-sn*off-cs*trail;
+     halo.stamp(X,Z,0,.66+t*1.28,.32+.67*t,.66,.74,.84,.19*strength*(1-t),terrain(X,Z)+.26+.26*t)
+    }
+   }
+   const prior=history.get(c)||{speed,time:elapsed,until:-1};
    if(elapsed>prior.time&&prior.speed-speed>(elapsed-prior.time)*2.1)prior.until=elapsed+.34;
    prior.speed=speed;prior.time=elapsed;history.set(c,prior);
    const braking=c.brake>.03||prior.until>elapsed,red=braking?1:night*.49;
-   if(night>.01&&c!==driving)light.stamp(x+sn*5.7,z+cs*5.7,a,5.4,10,1,.77,.45,night*fall*.27);
+   if(night>.01&&c!==driving&&c.front<60)light.stamp(x+sn*5.7,z+cs*5.7,a,5.4,10,1,.77,.45,night*fall*.27);
    for(const side of [-1,1]){
     const u=side*w*1.04,X=x+cs*u,Z=z-sn*u;
     const tail=2.61*l-Math.min(.45,(c.rear||0)*.007),front=2.62*l-Math.min(.48,(c.front||0)*.007);
     const y=terrain(X+sn*front,Z+cs*front),rearY=terrain(X-sn*tail,Z-cs*tail);
-    halo.stamp(X+sn*front,Z+cs*front,0,1.07,.71,1,.84,.59,night*fall*.74,y+m.h*1.02);
+    halo.stamp(X+sn*front,Z+cs*front,0,1.07,.71,1,.84,.59,night*fall*(c.front>55?.09:.74),y+m.h*1.02);
     halo.stamp(X-sn*tail,Z-cs*tail,0,.97,.56,1,.043,.012,red*fall,rearY+m.h*1.07);
     if(wetness>.05||braking)light.stamp(X-sn*(tail+.66),Z-cs*(tail+.66),a,1.28,2.4+wetness*2.7,1,.038,.007,fall*red*(.12+wetness*.33))
    }
@@ -417,6 +436,73 @@ function districtMaps(){
  return {paving,clouds,panorama}
 }
 
+// Bake lettering once into a shared atlas. All signs face their own facade normal.
+function mountSigns(scene,signs,height){
+ const labels=[...new Set(signs.map(s=>s.label))],rows=Math.max(1,Math.ceil(labels.length/2));
+ const tex=paintMap(1024,rows*72,c=>{
+  labels.forEach((name,i)=>{
+   const x=i%2*512,y=Math.floor(i/2)*72;
+   c.font='900 51px sans-serif';c.textAlign='center';c.textBaseline='middle';
+   c.fillStyle='#ffffff';c.fillText(name,x+256,y+37,472)
+  })
+ });
+ const points=[],uv=[],colors=[],index=[];
+ for(const s of signs){
+  const n=labels.indexOf(s.label),row=Math.floor(n/2),col=n%2;
+  const entry=s.label.startsWith('ПОДЪЕЗД'),w=entry?.85:Math.min(s.w*.96,s.label.length*(s.font||.39)*.84);
+  const h=entry?.20:s.font||.40,base=points.length/3;
+  const color=new T.Color(s.neon?0xffdea0:0x172933);
+  for(const [u,v] of [[0,0],[1,0],[1,1],[0,1]]){
+   const dx=(u-.5)*w;
+   points.push(s.x+s.nx*.024+dx*s.nz,height(s.x,s.z)+s.y+(v-.5)*h,s.z+s.nz*.024-dx*s.nx);
+   uv.push((col+.008+u*.984)/2,1-(row+.96-.92*v)/rows);colors.push(color.r,color.g,color.b)
+  }
+  index.push(base,base+1,base+2,base,base+2,base+3)
+ }
+ const geo=new T.BufferGeometry();geo.setIndex(index);
+ for(const [key,data,size] of [['position',points,3],['uv',uv,2],['color',colors,3]])geo.setAttribute(key,new T.Float32BufferAttribute(data,size));
+ const mesh=new T.Mesh(geo,new T.MeshBasicMaterial({map:tex,vertexColors:true,transparent:true,depthWrite:false,alphaTest:.04,toneMapped:false}));
+ scene.add(mesh)
+}
+
+// Store rest positions only on first impact. Shared instances and wheel nodes stay intact.
+function dentBody(car,c){
+ const d=[c.front||0,c.rear||0,c.doors?.[1]||0,c.doors?.[-1]||0,c.side||0];
+ const key=d.join(',');
+ if(car.damageKey===key)return;
+ car.damageKey=key;
+ if(!car.panels&&!d.some(Boolean))return;
+ if(!car.panels){
+  car.panels=[];
+  const root=car.group;
+  root.updateMatrixWorld(true);
+  const inverse=root.matrixWorld.clone().invert();
+  root.traverse(o=>{
+   if(!o.isMesh||o===car.sign||!o.geometry.attributes.position)return;
+   for(let p=o;p;p=p.parent)if(car.wheels.some(w=>w[0]===p))return;
+   const tr=new T.Matrix4().makeScale(root.scale.x,root.scale.y,root.scale.z).multiply(inverse).multiply(o.matrixWorld);
+   o.geometry=o.geometry.clone();
+   const pos=o.geometry.attributes.position;
+   car.panels.push({pos,rest:pos.clone(),tr,inv:tr.clone().invert()})
+  })
+ }
+ const pt=new T.Vector3(),length=car.concept?2.36:c.model==='compact'?2.12:2.61;
+ for(const {pos,rest,tr,inv} of car.panels){
+  for(let i=0;i<pos.count;i++){
+   pt.fromBufferAttribute(rest,i).applyMatrix4(tr);
+   const end=clamp((Math.abs(pt.z)/length-.62)/.38,0,1);
+   const crush=clamp((pt.z>0?d[0]:d[1])/75,0,1)*end*end;
+   const side=clamp((pt.x>0?d[2]:d[3])/65+(d[2]+d[3]===0?d[4]/180:0),0,1);
+   const fold=Math.sin(pt.x*14+pt.y*21+pt.z*7);
+   pt.z-=Math.sign(pt.z)*crush*(.38+.043*fold);
+   pt.y+=crush*(.054+.037*fold);
+   pt.x-=Math.sign(pt.x)*side*clamp((Math.abs(pt.x)-.54)*3,0,1)*Math.max(0,1-Math.abs(pt.z)*.74)*(.16+.03*fold);
+   pt.applyMatrix4(inv);pos.setXYZ(i,pt.x,pt.y,pt.z)
+  }
+  pos.needsUpdate=true
+ }
+}
+
 export function createDistrict(canvas){
  const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false});
  renderer.toneMapping=T.ACESFilmicToneMapping;
@@ -532,6 +618,7 @@ export function createDistrict(canvas){
   group.rotation.set(pose.pitch,c.a,pose.roll,'YXZ');
   group.updateMatrixWorld(true);
   // Damage affects finish, never the choice of body or texture.
+  dentBody(car,c);
   const wear=clamp(1-c.hp/100,0,1);
   for(const m of paint){
    m.userData.originalRoughness??=m.roughness;
@@ -590,7 +677,7 @@ export function createDistrict(canvas){
   mats[6].emissiveIntensity=.19+1.29*(1-daylight);
   storefront(state);streets(state);
   for(const {lamp,volume,side} of lamps){
-   const amount=driving?clamp((.76-daylight)*2,0,1):0;
+   const amount=driving&&driving.hp>0?clamp((.76-daylight)*2,0,1)*(driving.front>55?(side>0?0:.46):1):0;
    lamp.intensity=120*amount;volume.visible=amount>0;
    if(!amount)continue;
    const {x,z,a}=driving,s=Math.sin(a),c=Math.cos(a),y=groundHeight(x+s*2.15,z+c*2.15);
@@ -603,5 +690,5 @@ export function createDistrict(canvas){
   moving(data);renderer.render(scene,camera);
   if(!loaded){loaded=true;load()}
  }
- return {city:fixed,plant:crowns=>plant(scene,crowns),begin,walker,vehicle,draw,statusLine}
+ return {city:fixed,signs:(list,h)=>mountSigns(scene,list,h),plant:crowns=>plant(scene,crowns),begin,walker,vehicle,draw,statusLine}
 }
