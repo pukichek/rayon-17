@@ -166,9 +166,12 @@ function resident(map,protagonist=false){
   const passage=Math.sin(Math.PI*sit),reach=o.pose==='pull'?(o.pull||0):0;
   const duck=n?.duck||0,shock=Math.min(1,(o.flinch||0)*4),hands=n?.started&&n.mode==='yield';
   const shield=o.pose==='cower',rush=(o.fear>0||o.evicted)&&walking;
+  const strike=o.fist,phaseHit=strike?clamp(strike.time/strike.duration,0,1):0;
+  const punch=strike?Math.sin(phaseHit*Math.PI)**3:0;
+  const wind=strike?Math.sin(phaseHit*2*Math.PI):0;
   const hinge=o.entrySide||o.car?.doorSide||0,twist=hinge*passage;
-  bones[spine].rotation.y+=twist*.42;
-  bones[spine].rotation.z=-.16*twist-.13*slump;
+  bones[spine].rotation.y+=twist*.42+(strike?strike.side*(.21*wind-.48*punch):0);
+  bones[spine].rotation.z=-.16*twist-.13*slump-(o.lean||0)*(walking?1:0);
   bones[head].rotation.x=.32*duck+.48*slump+.18*passage+(shield?.46:0);
   for(const {side,hip,knee,foot,shoulder,elbow} of parts){
    hip.rotation.z=side*passage*.17;hip.rotation.y=twist*.32;
@@ -197,6 +200,14 @@ function resident(map,protagonist=false){
     elbow.rotation.x=shield?-2.34:-1.73;elbow.rotation.z=-side*(hands?.09:.52)
    }
    if(slump){shoulder.rotation.x+=slump*.62;elbow.rotation.x+=slump*.68}
+   if(o.guard||strike){
+    const extension=strike?.side===side?punch:0;
+    shoulder.rotation.x=-1.05-extension*.52;
+    shoulder.rotation.z=side*(.21-extension*.12);
+    elbow.rotation.x=-2.32+extension*2.15;
+    elbow.rotation.z=-side*.34;
+    if(strike?.chain===3)shoulder.rotation.y=side*.51*punch
+   }
    if(o.armed){
     const kick=o.kick||0,load=o.load||0;
     shoulder.rotation.x=-1.18-.17*kick+.64*load;
@@ -209,7 +220,7 @@ function resident(map,protagonist=false){
   bones[root].position.y=(drop-.793)*(1-sit);
   bones[head].rotation.y+=turn*.37*sit+(n?.look||0)+twist*.43;
   if(rush)bones[head].rotation.y+=Math.sin(phase*.24)*.39;
-  bones[spine].rotation.x=.045*sit+.48*passage+.53*duck+.77*slump-.18*shock+.4*reach+(shield?.65:rush?.21:0)+(o.armed?.09:0);
+  bones[spine].rotation.x=.045*sit+.48*passage+.53*duck+.77*slump-.18*shock+.4*reach+(shield?.65:rush?.21:0)+(o.armed?.09:0)+punch*.22-(o.recoil||0)*1.15;
  }
  return {group,pose}
 }

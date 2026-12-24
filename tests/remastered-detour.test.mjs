@@ -17,15 +17,19 @@ for(let i=10;i<r.len-30;i+=2){
 const start=c.progress;
 const behind=lanePoint(r,c.progress-10,r.laneShift),fast=carAt(behind.x,behind.z,behind.a,true);
 fast.s=13;cars.push(fast);check(!canChangeLane(c,start,r.laneShift),'rear gap');cars.pop();
-let reverse=false,pass=false;
+let reverse=false,pass=false,left=0,right=0;const initial=c.a;
 for(let i=0;i<360;i++){
  const x=c.x,z=c.z;
  update(1/30);
  check(!carHit(c.x,c.z,c.a,c),'collision');
+ if(c.s>1&&c.laneOffset){
+  const yaw=turn(initial,c.a);left=Math.min(left,yaw);right=Math.max(right,yaw);
+  check(Math.abs(turn(c.a,Math.atan2(c.x-x,c.z-z)))<.06,'body tangent');
+ }
  check(Math.hypot(c.x-x,c.z-z)<.31,'jump');
  reverse||=c.s<-.1;pass||=Math.abs(c.laneOffset)>3
 }
-check(reverse&&pass&&c.progress-start>25&&!c.laneOffset,'pass and return');
+check(left<-.4&&right>.4,"two turns");check(reverse&&pass&&c.progress-start>25&&!c.laneOffset,'pass and return');
 driving=c;cameraMode=4;rearHeld=true;const back=computeView(player);
 check(!inCockpit()&&(back.target[0]-back.eye[0])*Math.sin(c.a)+(back.target[2]-back.eye[2])*Math.cos(c.a)<0,'rear view');
 clearKeys();check(inCockpit(),'view reset');
