@@ -93,7 +93,7 @@ const models={
 const profile=c=>models[c?.model]||models.sedan;
 let respawnPending=false,playerHP=100,stamina=100,hurtCool=0,sprintLock=false,searching=false,lastSeen=null,lostSight=0,interactContact=null,recoveryCar=null,rival=null,rivalStage=0,rivalDone=false,rivalNav=[],rivalNavIndex=0,duelTime=0,duelFinished=false,paintPrefs={},joy={x:0,y:0,id:null,heading:0},parkingHold=0,lowFuelWarn=0,cameraMode=0,cameraOrbit=0,cameraState=null,walkYaw=null,lastView=null,qualityMode='auto',adaptiveScale=1,slowFrames=0,skidMarks=[],skidTicker=0,staticIndex=null,patterns=null;
 let courier=null,speedLimit=false;
-let career={shift:0,delivery:0,taxi:0,race:0,parking:0,night:0,recovery:0,duel:0,district:0},owned=['sedan'],selected='sedan',upgrades={motor:0,steer:0,armor:0},savedMoney=0,transition=null,wanted=0,heat=0,escape=0,arrest=0,policeSpawn=0,clock=16.35,rain=false,wetness=.18,weatherTimer=40,muted=false,panel='',job='free',jobStage=0,raceTime=0,jobCount=0,stepTick=0,daylight=1;
+let career={air:0,shift:0,delivery:0,taxi:0,race:0,parking:0,night:0,recovery:0,duel:0,district:0},owned=['sedan'],selected='sedan',upgrades={motor:0,steer:0,armor:0},savedMoney=0,transition=null,wanted=0,heat=0,escape=0,arrest=0,policeSpawn=0,clock=16.35,rain=false,wetness=.18,weatherTimer=40,muted=false,panel='',job='free',jobStage=0,raceTime=0,jobCount=0,stepTick=0,daylight=1;
 function loadSave(){try{const d=JSON.parse(localStorage.getItem('r17-v3')||'null');if(!d)return;savedMoney=clamp(Number(d.money)||0,0,999999);owned=['sedan',...(Array.isArray(d.owned)?d.owned.filter(k=>models[k]&&k!=='police'&&k!=='sedan'):[])];selected=owned.includes(d.selected)?d.selected:'sedan';for(let k of Object.keys(upgrades))upgrades[k]=clamp(Math.floor(Number(d.upgrades?.[k])||0),0,3);if(d.paintPrefs&&typeof d.paintPrefs==='object')for(let k of Object.keys(models))if(/^#[0-9a-f]{6}$/i.test(d.paintPrefs[k]||''))paintPrefs[k]=d.paintPrefs[k];for(let k of Object.keys(career))career[k]=clamp(Math.floor(Number(d.career?.[k])||0),0,999999);muted=!!d.muted;qualityMode=d.qualityMode==='eco'?'eco':'auto';cameraMode=[0,1,2,3].includes(d.cameraMode)?d.cameraMode:0}catch{}}
 function save(){try{savedMoney=money;localStorage.setItem('r17-v3',JSON.stringify({money,owned,selected,upgrades,muted,qualityMode,cameraMode,career,paintPrefs}))}catch{}}
 loadSave();if(forceSoftware)qualityMode='eco';
@@ -146,13 +146,194 @@ function runLap(dt){
  job='free';jobStage=0;lapCar=null;setMoney(money+reward);sfx('reward');
  message((record?'Новый рекорд':'Финиш')+' · '+raceTime.toFixed(1)+' с · +'+reward+' ₽',4)
 }
+// Episode 01. The game loop owns mission time, including the receiver puzzle.
+const broadcast=root.querySelector('.broadcast'),strip=root.querySelector('.episode-strip');
+const pickup={x:-45,z:-53};
+const jammer=root.querySelector('.jammer');
+function jamScan(){
+ const e=episode;
+ if(!e?.beam||e.jams<=0||!driving||panel||shot||mapOpen||arrestScene||transition)return;
+ e.beam=null;e.scan=0;e.jams--;jammer.hidden=true;message('Помеха · луч потерял цель',1.25);sfx('select')
+}
+jammer.onpointerdown=ev=>{ev.preventDefault();ev.stopPropagation();jamScan()};
+jammer.onclick=jamScan;
+function airGuide(p,d){
+ const side=Math.sign(d.x);
+ if(Math.abs(d.x)>155&&Math.abs(d.x)<215){
+  if(Math.abs(p.x)<149)return [...gridGuidancePath(p,{x:side*150,z:side*40},false),[d.x,d.z]];
+  if(Math.sign(p.x)===side&&Math.abs(p.x)<230)return [[p.x,p.z],[d.x,d.z]]
+ }
+ if(Math.abs(p.x)>149&&Math.abs(p.x)<217&&Math.abs(d.x)>=217&&Math.sign(p.x)===side){
+  const entry=outerLoops[side<0?0:1][0];
+  return [[p.x,p.z],...guidancePath({x:entry[0],z:entry[1]},d,false)]
+ }
+ return guidancePath(p,d,!driving)
+}
+function airArrows(out,p,d){
+ if(!driving||inMarket())return;
+ const path=airGuide(p,d);
+ let travel=0,emit=6;
+ for(let j=1;j<path.length&&emit<40;j++){
+  const [x,z]=path[j-1],dx=path[j][0]-x,dz=path[j][1]-z,len=Math.hypot(dx,dz);
+  if(len<.01)continue;
+  const a=Math.atan2(dx,dz);
+  while(emit<=travel+len&&emit<40){
+   const f=(emit-travel)/len,X=x+dx*f,Z=z+dz*f;
+   if(isRoad(X,Z)&&Math.hypot(X-d.x,Z-d.z)>6&&!blocked(X,Z,1)){
+    for(const side of [-1,1])box(out,X+side*.355*Math.cos(a),.21,Z-side*.355*Math.sin(a),.17,.045,1.04,'#53dccd',a-side*.87,5)
+   }
+   emit+=7.5
+  }
+  travel+=len
+ }
+}
+const channels=[
+ {name:'Запад · Радио депо',short:'Запад',freq:927,fee:650,limit:90,stars:2,paint:'#e17832',finish:'Янтарь',points:[[-115,-40],[-180,-38],[-224,-35],[-265,-12],[-310,2]]},
+ {name:'Восток · ТВ-центр',short:'Восток',freq:1034,fee:950,limit:110,stars:3,paint:'#20a999',finish:'Лагуна',points:[[40,-40],[40,40],[120,40],[182,39],[225,38],[265,22],[324,24]]}
+];
+const records=channels.map((_,i)=>{try{return clamp(Number(localStorage.getItem('r17-fm-'+i))||0,0,9999)}catch{return 0}});
+let episode=null,screenMode='',report=null;
+const fm=n=>(n/10).toFixed(1).replace('.',',');
+function epTarget(){
+ if(!episode?.route)return pickup;
+ const [x,z]=episode.route.points[episode.gate];return {x,z}
+}
+const choice=(act,caption)=>'<button type="button" data-fm="'+act+'">'+caption+'</button>';
+function hideRadio(){
+ broadcast.hidden=true;broadcast.innerHTML='';screenMode='';
+ if(panel==='broadcast')panel='';
+ clearKeys()
+}
+function radioScreen(page){
+ closePanel();clearKeys();panel='broadcast';screenMode=page;broadcast.hidden=false;
+ let content='',tag='РАЙОН 17　 /　 ГЛАВА 01';
+ if(page==='brief'){
+  content='<h2>Частота 17</h2><p>«Это Ника. Вчера сгорело последнее трамвайное депо. Мне прислали запись диспетчера. За минуту до пожара кто-то велел отключить сигнализацию».</p><p>Приедь на машине к метке и остановись. Ника передаст тебе кассету.</p>'+
+    choice('start',job==='free'?'Принять вызов':'Заменить текущее задание')+choice('back','Позже')
+ }else if(page==='fork'){
+  tag='НИКА　 /　 КАССЕТА У ТЕБЯ';
+  content='<h2>Кому веришь?</h2><p>«На западе водитель трамвая пустит запись целиком. На востоке редактор купит эксклюзив. Только он сам решает, что вырезать».</p><p>Уходи от луча вертолёта. Попадёшь в луч — потеряешь 5 секунд. Дважды можно нажать «Помеха».</p>'+
+   channels.map((r,i)=>choice('path'+i,r.name+'　'+r.fee+' ₽<small>'+'★'.repeat(r.stars)+'　'+r.limit+' с'+(records[i]?'　·　лучшее '+records[i].toFixed(1)+' с':'')+'</small>')).join('')+choice('abort','Отказаться')
+ }else if(page==='dial'){
+  const r=episode.route;tag='ПЕРЕДАТЧИК　 /　 '+r.short.toUpperCase();
+  content='<h2>'+fm(r.freq)+' МГц</h2><p>Сдвинь шкалу на частоту станции и удержи сигнал одну секунду.</p><div class="receiver"><output></output><input aria-label="Частота в мегагерцах" type="range" min="880" max="1080" step="1" value="980"><div class="fm-meter"><i></i></div><b></b></div>'+choice('abort','Прервать эфир')
+ }else if(page==='win'){
+  tag='ВЕСТНИК РАЙОНА　 /　 СПЕЦВЫПУСК';
+  content='<h2>'+(report.id?'Сюжет без имени':'Голос диспетчера')+'</h2><p>'+(report.id?'ТВ-центр показал пожар на весь город. Фразу про сигнализацию вырезали. Ника оставила короткое сообщение. «Спасибо за дорогу. Копия осталась у меня».':'Водители вывели трамваи на площадь и включили запись через громкую связь. Диспетчер узнал голос начальника смены. Утром комиссия открыла дело.')+'</p><p class="payout">+'+report.cash+' ₽　·　'+report.time.toFixed(1)+' с'+(report.best?'　·　Рекорд':'')+'</p><p>В гараже доступен бесплатный цвет «'+channels[report.id].finish+'».</p>'+choice('back','В город')+choice('again','Другой финал · новый заезд')
+ }else{
+  tag='СВЯЗЬ ПОТЕРЯНА';content='<h2>Эфир сорван</h2><p>'+report.reason+'</p>'+choice('again','Заново с места встречи')+choice('back','Свободная езда')
+ }
+ broadcast.dataset.page=page;
+ broadcast.innerHTML='<section><div class="air-art" aria-hidden="true"><strong>17</strong><em>FM</em></div><article><header>'+tag+'</header>'+content+'</article></section>';
+ broadcast.querySelectorAll('[data-fm]').forEach(b=>b.onclick=()=>radioAction(b.dataset.fm));
+ if(page==='dial'){
+  const slider=broadcast.querySelector('input');slider.oninput=()=>{episode.dial=Number(slider.value);showDial()};showDial()
+ }
+}
+function radioAction(act){
+ if(panel!=='broadcast')return;
+ if(act==='abort'){hideRadio();pickJob('free');return}
+ if(act==='back'&&['brief','win','fail'].includes(screenMode)){hideRadio();return}
+ if(act==='start'&&screenMode==='brief'){hideRadio();pickJob('air');return}
+ if(act==='again'&&['win','fail'].includes(screenMode)){
+  hideRadio();reset();pickJob('air');driving.z=player.z=pickup.z;driving.x=player.x=pickup.x;episode.ready=true;radioScreen('fork');return
+ }
+ if(screenMode==='fork'&&episode&&/^path[01]$/.test(act)){
+  const id=Number(act.at(-1)),route=channels[id];
+  Object.assign(episode,{id,route,gate:0,left:route.limit,spent:0,loss:0,scan:0,jams:2,beam:null,lock:0});
+  hideRadio();raiseWanted(Math.max(0,route.stars-wanted));message('К мосту · держись бирюзовых меток',2.6)
+ }
+}
+function startRadio(){
+ waypoint=null;episode={route:null,ready:false};clock=21.25;daylight=night();rain=true;wetness=.79;weatherTimer=46;
+ closePanel();message('Остановись на метке у Ники',3)
+}
+function endRadio(reason){
+ if(job!=='air'||!episode)return;
+ report={reason};job='free';jobStage=0;episode=null;
+ if(transition||arrestScene){message(reason,4);return}
+ radioScreen('fail')
+}
+function publishTape(){
+ const e=episode;if(!e||!e.route||job!=='air'||screenMode!=='dial')return;
+ const time=e.spent+e.loss,cash=e.route.fee,best=!records[e.id]||time<records[e.id];
+ if(best){records[e.id]=time;try{localStorage.setItem('r17-fm-'+e.id,String(time))}catch{}}
+ report={id:e.id,best,time,cash};episode=null;job='free';jobStage=0;
+ wanted=0;heat=0;searching=false;escape=0;arrest=0;lastSeen=null;
+ completeCareer('air',cash);sfx('reward');radioScreen('win')
+}
+function showDial(){
+ const e=episode;broadcast.querySelector('output').textContent=fm(e.dial)+' FM';
+ broadcast.querySelector('b').textContent=Math.ceil(e.left)+' с　·　'+(Math.abs(e.dial-e.route.freq)<=3?'Сигнал найден':'Идёт поиск');
+ broadcast.querySelector('.fm-meter i').style.width=Math.min(100,e.lock*100)+'%'
+}
+function receiverStep(dt){
+ const e=episode;e.left-=dt;e.spent+=dt;
+ if(e.left<=0){endRadio('Окно вещания закрылось.');return}
+ e.lock=clamp(e.lock+(Math.abs(e.dial-e.route.freq)<=3?dt:-dt*2),0,1);
+ if(e.lock>=1)publishTape();else showDial()
+}
+function radioStep(dt){
+ const e=episode;if(!e||arrestScene)return;
+ const target=epTarget(),dist=Math.hypot(player.x-target.x,player.z-target.z);
+ if(!e.route){
+  if(driving&&driving.hp>0&&!transition&&dist<6&&Math.abs(driving.s)<1.9){driving.s=0;e.ready=true;radioScreen('fork')}
+  return
+ }
+ e.left-=dt;e.spent+=dt;
+ if(e.left<=0){endRadio('Передатчик отключился раньше, чем ты успел выйти в эфир.');return}
+ if(!driving||transition||driving.hp<=0){e.beam=null;return}
+ // The light commits to a predicted position before the sweep, leaving time to evade.
+ e.scan+=dt;
+ if(e.scan>=6&&!e.beam){
+  const v=driving.s*1.35;
+  e.beam={x:player.x+Math.sin(driving.a)*v,z:player.z+Math.cos(driving.a)*v,age:0}
+ }
+ if(e.beam){
+  const b=e.beam;b.age+=dt;
+  if(b.age>1.5){
+   if(Math.hypot(player.x-b.x,player.z-b.z)<4.4){e.loss+=5;e.left-=5;message('Засветился · −5 с',1.45);raiseWanted(wanted<e.route.stars?1:0)}
+   e.beam=null;e.scan=0
+  }
+ }
+ if(e.left<=0){endRadio('Патруль заглушил сигнал.');return}
+ const final=e.gate===e.route.points.length-1;
+ if(dist<(final?9:13)){
+  if(final){
+   if(Math.abs(driving.s)>2.5)return;
+   driving.s=0;e.beam=null;e.dial=980;radioScreen('dial');return
+  }
+  e.gate++;sfx('select');
+  if(e.gate===e.route.points.length-1)message('У мачты остановись на метке',2.6)
+ }
+}
+function radioHUD(){
+ const e=episode;
+ jammer.hidden=!(e?.beam&&e.jams>0&&driving&&!panel&&!mapOpen&&!shot&&!arrestScene&&!transition);
+ if(!jammer.hidden)jammer.textContent='Помеха ×'+e.jams;
+ strip.hidden=!e||job!=='air'||!!panel||mapOpen||!!shot;
+ if(strip.hidden)return;
+ const d=epTarget(),dist=Math.round(Math.hypot(player.x-d.x,player.z-d.z));
+ const last=e.route&&e.gate===e.route.points.length-1;
+ const warning=!!e.beam;
+ const label=!driving?'Найди машину':!e.route?'Встреча с Никой':driving.hp<=0?'Смени машину':warning?'Уйди из луча':last?'Остановись у мачты':e.route.short+' · '+(e.gate+1)+'/'+e.route.points.length;
+ const step=airGuide(player,d).find(([x,z])=>Math.hypot(x-player.x,z-player.z)>9)||[d.x,d.z];
+ const delta=turn(cameraState?.a??player.a,Math.atan2(step[0]-player.x,step[1]-player.z));
+ const arrow=Math.abs(delta)>2.38?'↶':delta>.43?'←':delta<-.43?'→':'↑';
+ strip.textContent=arrow+'　'+(e.route?Math.ceil(e.left)+' с　':'')+label+'　'+dist+' м';
+ strip.classList.toggle('alert',!!warning||e.left<15)
+}
+
 function pickJob(k){
+ if(k!=='air')episode=null;
  courier=k==='shift'?startShift(missionIndex):null;
  if(job==='duel')stopDuel();if(recoveryCar){recoveryCar.recovery=false;recoveryCar=null}
  job=k;jobStage=0;raceTime=0;jobCount=0;parkingHold=0;
+ if(k==='air'){startRadio();return}
  if(k==='clean'){closePanel();message('Пройди круг на одной машине · без повреждений +250 ₽',4);return}
  if(k==='recovery'&&!pickRecovery()){job='free';closePanel();message('Свободных машин для эвакуации пока нет');return}if(k==='night'&&night()>.56){clock=20.25;daylight=night()}closePanel();message(k==='shift'?'Три адреса · остановись на каждой метке на 1,2 с':k==='free'?'Свободный режим':k==='district'?'Маршрут по трём островам':k==='duel'?'Дуэль · доедь до старта':k==='recovery'?'Найди неисправную машину · эвакуируй в сервис':k==='night'?'Ночная доставка · припаркуйся рядом с кафе':k==='taxi'?'Такси · подъедь к пассажиру':k==='race'?'Гонка · доедь до старта':k==='parking'?'Парковка · поставь машину в разметку':'Доставка · жёлтая метка',3);sfx('select')}
 function jobTarget(){
+ if(job==='air')return epTarget();
  if(job==='clean')return lapGates[jobStage];
  if(job==='parcel')return {x:-18,z:-22.4};
  if(job==='shift')return courier.stops[jobStage];
@@ -173,6 +354,7 @@ function jobLabel(){
  return job==='free'?'':job==='district'?'Три острова · '+(jobStage+1)+'/3':job==='duel'?(jobStage?'Дуэль · '+jobStage+'/3 · соперник '+rivalStage+'/3':'Дуэль · старт'):job==='recovery'?(jobStage?'2/2 · Привези в сервис':'1/2 · Найди разбитую машину'):job==='night'?['1/4 · Подъедь к кафе','2/4 · Выйди и забери заказ','3/4 · Отвези на АЗС','4/4 · Выйди и передай заказ'][jobStage%4]:job==='parking'?'Парковка '+(parkingHold>0?Math.round(parkingHold/1.5*100)+'%':'· встань ровно'):job==='taxi'?(jobStage?'Такси · высадка':'Такси · пассажир'):job==='race'?(jobStage?'Гонка '+jobStage+'/3':'Гонка · старт'):'Доставка '+(deliveries+1)}
 let parcelTime=0;
 function completeJob(dt){
+ if(job==='air'){radioStep(dt);return}
  if(job==='clean'){runLap(dt);return}
  if(job==='parcel'){
   parcelTime=Math.max(0,parcelTime-dt);
@@ -322,6 +504,7 @@ function drawPanel(){
  const m=models[k],is=owned.includes(k);html+=buttonHTML(m.name+' · '+Math.round(m.max*3.6)+' км/ч'+(is?(selected===k?' · выбрана':' · в гараже'):' · '+m.price+' ₽'),'car:'+k,selected===k,is?false:money<m.price)
  }
  html+='<h3>Покраска · 60 ₽</h3>'+buttonHTML('Графитовый металлик','paint:#46535e',false,money<60)+buttonHTML('Сине-зелёный','paint:#347a81',false,money<60)+buttonHTML('Вишнёвый','paint:#a34159',false,money<60)+buttonHTML('Жемчужный','paint:#d7d9d2',false,money<60);
+ channels.forEach((r,i)=>{if(records[i])html+=buttonHTML('FM 17 · '+r.finish+' · бесплатно','radioPaint'+i)});
  html+='<h3>Тюнинг · влияет на свои машины</h3>';for(let [k,label] of [['motor','Мотор'],['steer','Управление'],['armor','Защита кузова']]){let l=upgrades[k],cost=180+l*120;html+=buttonHTML(label+' · '+l+'/3'+(l<3?' · '+cost+' ₽':' · максимум'),'upgrade:'+k,false,l>=3||money<cost)}
  }else{
  title.textContent='РАЙОН 17 · Remastered';
@@ -331,9 +514,16 @@ function drawPanel(){
  html+='<h3>Город</h3>'+buttonHTML('Эвакуация в гараж · 50 ₽','tow')+buttonHTML('Пополнить игровые патроны · 40 ₽','ammo',false,money<40)+buttonHTML('Сменить день / ночь','time')+buttonHTML(rain?'Выключить дождь':'Включить дождь','rain',rain)+buttonHTML(muted?'Включить все звуки':'Выключить звук','audio',!muted)+buttonHTML('Подать звуковой сигнал','horn')+buttonHTML('Камера: '+['обзор сзади','низкая','высокая','капот'][cameraMode],'camera')+buttonHTML('Графика: '+(qualityMode==='eco'?'эконом':'авто'),'quality',qualityMode==='eco')+buttonHTML('Открыть стабильную V14','compat',!!fallback);
  html+='<p>Деньги, машины, тюнинг и число выполненных заказов сохраняются в этом браузере. В розыске не останавливайся около патруля, иначе будет штраф.</p>';
  }
- if(panel==='jobs')html=buttonHTML('Фоторежим · пауза','photo')+buttonHTML(job==='free'?'24 ЧАСА · отметить магазин':'Магазин · доступен в свободном режиме','marketRoute',false,job!=='free')+'<p class="asset-state"></p>'+html+'<p><a style="color:#c6ddd9" href="./remastered/credits.html" target="_blank" rel="noopener">Модели и лицензии</a></p>';body.innerHTML=html;body.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>menuAction(b.dataset.action))
+ if(panel==='jobs')html=buttonHTML(job==='air'?'Частота 17 · продолжить':'01　Частота 17 · сюжет','episode')+buttonHTML('Фоторежим · пауза','photo')+buttonHTML(job==='free'?'24 ЧАСА · отметить магазин':'Магазин · доступен в свободном режиме','marketRoute',false,job!=='free')+'<p class="asset-state"></p>'+html+'<p><a style="color:#c6ddd9" href="./remastered/credits.html" target="_blank" rel="noopener">Модели и лицензии</a></p>';body.innerHTML=html;body.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>menuAction(b.dataset.action))
 }
 function menuAction(act){
+ if(act==='episode'){if(job==='air')closePanel();else radioScreen('brief');return}
+ if(/^radioPaint[01]$/.test(act)){
+  const id=Number(act.at(-1));if(!records[id]||panel!=='garage'||!driving?.owned)return;
+  driving.col=paintPrefs[driving.model]=channels[id].paint;save();closePanel();message('Кузов · '+channels[id].finish);return
+ }
+ if(job==='air'&&['tow','time','rain'].includes(act)){closePanel();message('Недоступно во время эфира');return}
+
  if(act==='marketRoute'&&job==='free'){
   waypoint={x:18,z:14.25,market:true};closePanel();message('24 ЧАСА · войди пешком под зелёную вывеску',4);return
  }
@@ -1054,6 +1244,56 @@ for(const b of buildings.filter(b=>b.style)){
  const nearest=roads.reduce((a,v)=>Math.abs(b.z-v)<Math.abs(b.z-a)?v:a,roads[0]),court=b.z>=nearest?1:-1;
  utilityBin(b.x+b.w*.37,b.z+court*(b.d*.5+2.25),Math.PI*.125);
 }
+// The steel towers are landmarks in free roam as well as mission destinations.
+const towers=[[-310,15],[319,36]];
+for(const [x,z] of towers){
+ const origin={x,z,a:0};foundationHeight=groundHeight(x,z);
+ obstacles.push({x,z,r:2.1,type:'mast'});
+ box(stat,x,.31,z,3.98,.8,3.98,'#555d62');
+ for(let i=0;i<8;i++){
+  const y=.7+i*3.1,r=1.62-i*.175,r2=r-.175,col=i%2?'#e1ddc6':'#b24132';
+  for(let u of [-1,1])for(let v of [-1,1]){
+   limb(stat,origin,[u*r,y,v*r],[u*r2,y+3.1,v*r2],.103,col);
+   limb(stat,origin,[u*r,y,v*r],[(u===v?-u:u)*r2,y+3.1,(u===v?v:-v)*r2],.062,col);
+   if(u===1)limb(stat,origin,[-r,y,v*r],[r,y,v*r],.065,col);
+   if(v===1)limb(stat,origin,[u*r,y,-r],[u*r,y,r],.065,col)
+  }
+  if(i===4||i===6){
+   box(stat,x,y,z,2.95,.16,2.95,'#323f46');
+   for(const side of [-1,1])box(stat,x+side*1.24,y+1.12,z,.36,2.2,.36,'#eee7ce')
+  }
+ }
+ box(stat,x,27,z,.115,4,.115,'#cb513d');
+ box(stat,x,29,z,.37,.48,.37,'#ff5531',0,12);
+ foundationHeight=null
+}
+function drawAircraft(out){
+ const e=episode;if(!e?.route)return;
+ const t=e.spent,angle=player.a+Math.sin(t*.47)*.76;
+ const X=player.x+Math.sin(angle)*19,Z=player.z+Math.cos(angle)*19;
+ const y=groundHeight(X,Z)+14+Math.sin(t*1.12);
+ if(!e.air)e.air={x:X,y,z:Z,last:t};
+ const a=e.air,k=1-Math.exp(-Math.max(0,t-a.last)*2.1);
+ a.last=t;a.x+=(X-a.x)*k;a.y+=(y-a.y)*k;a.z+=(Z-a.z)*k;
+ const yaw=Math.atan2(player.x-a.x,player.z-a.z),o={x:a.x,z:a.z,a:yaw};
+ const prev=surfaceBuild;surfaceBuild=true;
+ try{
+  const c='#29353c',h=a.y;
+  roundedLoft(out,o,[[-6,.09,h+.76,h+1.06],[-2,.29,h-.03,h+.65],[-1.28,.82,h-.76,h+.87],[.75,1.03,h-.87,h+1.04],[1.84,.77,h-.55,h+.68],[2.33,.16,h-.45,h+.09]],c,12,8);
+  roundedLoft(out,o,[[.25,1.045,h-.18,h+.94],[1.25,1.012,h-.15,h+.92],[1.94,.76,h-.25,h+.6],[2.36,.16,h-.32,h+.12]],'#435e71',10,4);
+  local(out,o,0,h+1.19,0,.24,.64,.24,c);
+  local(out,o,0,h+1.27,-5.7,.14,1.61,.71,c);
+  local(out,o,0,h+2.11,-5.7,.16,.17,.22,Math.sin(t*10)>0?'#ff3e24':'#6b2823');
+  local(out,o,0,h-.68,1.45,.42,.29,.43,'#fff6d3');
+  for(const s of [-1,1]){
+   local(out,o,s*.94,h-1.19,.1,.086,.093,3.55,c);
+   for(const f of [-1,1])limb(out,o,[s*.6,h-.52,f*.88],[s*.94,h-1.19,f*.88],.055,c);
+   local(out,o,s*.93,h-.19,-.25,.078,.28,1.1,'#eee3b5')
+  }
+  for(let j=0;j<2;j++)box(out,a.x,h+1.56,a.z,10.4,.046,.16,'#202929',t*22+j*Math.PI/2)
+ }finally{surfaceBuild=prev}
+}
+
 bootStage('Материалы района');
 engine.city(stat);engine.signs(worldSigns,groundHeight);stat.length=0;engine.plant(crowns);crowns.length=0;
 const palette=['#9c5046','#b7b2a1','#4b626f','#64776a','#a5916b','#343c42','#839096'];
@@ -1346,6 +1586,7 @@ function updatePedestrian(p,dt){
  else{p.active=false;p.stuck=(p.stuck||0)+dt;if(p.stuck>3&&!isRoad(p.x,p.z))attachSidewalk(p,p.path)}
 }
 function reset(){
+ episode=null;
 courier=null;speedLimit=false;
 keys={};root.querySelectorAll('.active').forEach(b=>b.classList.remove('active'));makeProps();cars=[];debris=[];broken=0;elapsed=0;money=savedMoney;deliveries=0;missionIndex=0;shake=0;transition=null;arrestScene=null;arrestLock=0;respawnPending=false;playerHP=100;stamina=100;hurtCool=0;sprintLock=false;searching=false;lastSeen=null;lostSight=0;recoveryCar=null;rival=null;rivalStage=0;rivalDone=false;rivalNav=[];rivalNavIndex=0;duelTime=0;duelFinished=false;interactContact=null;parkingHold=0;lowFuelWarn=0;skidMarks=[];skidTicker=0;cameraState=null;cameraOrbit=0;walkYaw=null;lastView=null;wanted=0;heat=0;escape=0;arrest=0;policeSpawn=0;job='free';jobStage=0;raceTime=0;initWeaponInventory();aimPitch=0;spawnPeds();closePanel();controls();
 player={x:-48,z:-73,a:0,s:0,col:jacket()};
@@ -1390,6 +1631,7 @@ function hurtPlayer(amount){
 }
 function processRespawn(){
  if(!respawnPending)return;respawnPending=false;
+ if(episode){if(arrestScene)releaseHold(false);endRadio('Ника потеряла связь с водителем.')}
  // Non-graphic recovery: return to clinic, keep purchased cars and most progress.
  if(driving){driving.s=0;driving=null}
  equipped=false;aiming=false;aimPitch=0;clearKeys();Object.assign(player,{x:clinic.x+3,z:clinic.z,a:Math.PI*.5,walk:0});
@@ -1712,7 +1954,7 @@ canvas.addEventListener('pointerdown',e=>{if(panel||dragCam||(typeof arrestScene
 canvas.addEventListener('pointermove',e=>{if(dragCam?.id===e.pointerId){const delta=(e.clientX-dragCam.x)*(aiming?.006:.010);if(dragCam.onFoot){walkYaw=dragCam.walkYaw-delta;if(aiming)aimPitch=clamp(dragCam.pitch-(e.clientY-dragCam.y)*.0035,-.35,.35)}else cameraOrbit=clamp(dragCam.orbit-delta,-Math.PI,Math.PI)}});
 for(let name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,e=>{if(dragCam?.id===e.pointerId)dragCam=null})
 
-window.addEventListener('keydown',e=>{if(arrestScene&&e.code==='Space'){e.preventDefault();resistNow();return}if(shot){if(e.key==='Escape')photoMode(false);return}initAudio();if(panel){if(e.key==='Escape')closePanel();return}const key=({KeyW:'w',KeyA:'a',KeyS:'s',KeyD:'d'})[e.code]||e.key;if(keyboard[key]){setAction(keyboard[key],'k'+e.code,true);e.preventDefault()}if(!e.repeat){if(e.code==='KeyE'||e.key==='e')enter();if(e.code==='KeyF')interact();if(e.code==='KeyG')refuel();if(e.code==='KeyR')toggleWeapon();if(e.code==='KeyT')reloadWeapon();if(e.code==='KeyQ')fireWeapon();if(e.code==='KeyX')toggleAim();if(e.code==='KeyH')sfx('horn');if(e.code==='KeyC')cycleCamera();if(e.code==='KeyM')openPanel('jobs')}});
+window.addEventListener('keydown',e=>{if(e.code==='KeyJ'&&episode&&!e.repeat){jamScan();return}if(arrestScene&&e.code==='Space'){e.preventDefault();resistNow();return}if(shot){if(e.key==='Escape')photoMode(false);return}initAudio();if(panel){if(e.key==='Escape'){if(panel==='broadcast')radioAction(['dial','fork'].includes(screenMode)?'abort':'back');else closePanel()}return}const key=({KeyW:'w',KeyA:'a',KeyS:'s',KeyD:'d'})[e.code]||e.key;if(keyboard[key]){setAction(keyboard[key],'k'+e.code,true);e.preventDefault()}if(!e.repeat){if(e.code==='KeyE'||e.key==='e')enter();if(e.code==='KeyF')interact();if(e.code==='KeyG')refuel();if(e.code==='KeyR')toggleWeapon();if(e.code==='KeyT')reloadWeapon();if(e.code==='KeyQ')fireWeapon();if(e.code==='KeyX')toggleAim();if(e.code==='KeyH')sfx('horn');if(e.code==='KeyC')cycleCamera();if(e.code==='KeyM')openPanel('jobs')}});
 window.addEventListener('keyup',e=>{const key=({KeyW:'w',KeyA:'a',KeyS:'s',KeyD:'d'})[e.code]||e.key;if(keyboard[key])setAction(keyboard[key],'k'+e.code,false)});
 function local(out,c,x,y,z,w,h,d,col){
 if(c.model){const m=profile(c);x*=m.w;w*=m.w;z*=m.l;d*=m.l;y=.18+(y-.18)*m.h;h*=m.h}
@@ -2061,6 +2303,7 @@ function drawPerson(out,p,walking){
 }
 
 function update(dt){
+if(panel==='broadcast'){if(screenMode==='dial'&&!document.hidden)receiverStep(dt);return}
 if(shot)return;
 if(mapOpen)return;
 if(job==='free'&&waypoint&&Math.hypot(player.x-waypoint.x,player.z-waypoint.z)<(driving?5:2.5)){message(waypoint.market?'Вход под вывеской · подойди к кассе':'Ты на месте',3);waypoint=null}
@@ -2159,7 +2402,9 @@ for(let c of cars)if(c.ai){
 
 for(let ped of peds)updatePedestrian(ped,dt);
  processRespawn();
+ if(panel==='broadcast')return;
  completeJob(dt);
+ if(panel==='broadcast')return;
  updateRival(dt);
  updatePolice(dt);
  updateAudio(dt);
@@ -2352,7 +2597,7 @@ function advanceArrest(dt){
  }
  if(a.age>=a.duration){
   if(a.playerCar)a.playerCar.door=0;setMoney(money-80*a.level);wanted=0;heat=0;arrest=0;driving=null;arrestScene=null;o.pose=null;
-  Object.assign(player,{x:precinct.x,z:precinct.z,a:0,pose:null,poseBlend:0});walkYaw=0;cameraState=null;equipped=false;aiming=false;aimPitch=0;clearKeys();root.querySelector('.enter').textContent='Сесть в машину';message('Задержан · доставлен в отделение',4);sfx('fail')
+  Object.assign(player,{x:precinct.x,z:precinct.z,a:0,pose:null,poseBlend:0});walkYaw=0;cameraState=null;equipped=false;aiming=false;aimPitch=0;clearKeys();root.querySelector('.enter').textContent='Сесть в машину';message('Задержан · доставлен в отделение',4);sfx('fail');endRadio('Патруль забрал кассету.')
  }return true
 }
 function updatePolice(dt){
@@ -2764,7 +3009,7 @@ bootStage('Камера');let p=player,{eye,target}=computeView(p);const phase=(
 
 let ratio=shot?Math.min(devicePixelRatio||1,2.5,Math.sqrt(1800000/Math.max(1,canvas.clientWidth*canvas.clientHeight))):Math.min(devicePixelRatio||1,fallback?1:1.5,Math.sqrt(750000/Math.max(1,canvas.clientWidth*canvas.clientHeight)))*(qualityMode==='eco'?.72:adaptiveScale);
 let w=Math.max(1,Math.round(canvas.clientWidth*ratio)),h=Math.max(1,Math.round(canvas.clientHeight*ratio));
-engine.begin({w,h,chassis,tyreHeight,inside:inMarket(),cars,peds,props,eye,target,fov:2*Math.atan(1/perspective(w/h)[5])*180/Math.PI,sunDir,daylight,dusk,wetness,elapsed,p,driving,transition,groundHeight,profile,qualityMode,job});
+engine.begin({w,h,episode,chassis,tyreHeight,inside:inMarket(),cars,peds,props,eye,target,fov:2*Math.atan(1/perspective(w/h)[5])*180/Math.PI,sunDir,daylight,dusk,wetness,elapsed,p,driving,transition,groundHeight,profile,qualityMode,job});
 bootStage('Геометрия объектов');let dyn=[];
 for(let o of signals)if(Math.hypot(o.x-p.x,o.z-p.z)<95){
  const color=signalColor(o.ix,o.iz,o.axis),colors=['#723a39','#77623a','#31553b'];
@@ -2803,7 +3048,11 @@ if(rival&&rival.racer)mesh(dyn,rival.x,2.55,rival.z,.60,.76,.60,'#fb825a',elapse
 const customRoute=job==='free'&&waypoint, dest=customRoute||jobTarget();
 if(job==='parking'){for(let side of [-1,1]){box(dyn,dest.x+side*1.8,.205,dest.z,.12,.038,6.6,'#efca69');box(dyn,dest.x,.207,dest.z+side*3.3,3.7,.038,.12,'#efca69')}}
 if(job==='taxi'&&jobStage===0){const wait={x:dest.x+3.1,z:dest.z,a:Math.PI*.25,col:'#e0bd79',skin:'#d6ae88'};drawPerson(dyn,wait,false)}
-if(job!=='free'||customRoute?.market){const walkingTarget=job==='parcel'||customRoute?.market||job==='night'&&(jobStage===1||jobStage===3),radius=walkingTarget?1.55:3.2,markerColor=job==='clean'?'#65d8d0':walkingTarget?'#ffe297':'#f9cb5b';
+if(job==='air'){
+ airArrows(dyn,p,dest);
+ const rad=episode.route?5:3.3;
+ for(let i=0;i<24;i++){const t=i*Math.PI/12;box(dyn,dest.x+Math.sin(t)*rad,.23,dest.z+Math.cos(t)*rad,rad*.215,.09,.22,'#43efd6',t,5)}
+}else if(job!=='free'||customRoute?.market){const walkingTarget=job==='parcel'||customRoute?.market||job==='night'&&(jobStage===1||jobStage===3),radius=walkingTarget?1.55:3.2,markerColor=job==='clean'?'#65d8d0':walkingTarget?'#ffe297':'#f9cb5b';
 if(job==='clean'){
  const following=lapGates[(jobStage+1)%lapGates.length],a=Math.atan2(following.x-dest.x,following.z-dest.z);
  for(const side of [-1,1]){
@@ -2823,17 +3072,18 @@ if((job==='parcel'||job==='night'&&jobStage>=2)&&!driving&&!transition&&(!inMark
 }
 
 for(let i=0;i<12;i++){let a=i*Math.PI/6;box(dyn,garage.x+Math.sin(a)*4,.25,garage.z+Math.cos(a)*4,1.6,.1,.25,'#63d6a0',a+Math.PI/2);box(dyn,station.x+Math.sin(a)*4,.25,station.z+Math.cos(a)*4,1.6,.1,.25,'#68c3f1',a+Math.PI/2)}
-bootStage('Three.js / кадр');engine.draw(dyn);
+drawAircraft(dyn);bootStage('Three.js / кадр');engine.draw(dyn);
 renderFX(eye,target);
 m.setTransform(2,0,0,2,0,0);m.clearRect(0,0,164,164);m.fillStyle='#294c59';m.fillRect(0,0,164,164);
 m.save();m.translate(82,82);const big=map.classList?.contains?.('big');m.scale(big?.174:.68,big?.174:.68);if(!big)m.translate(-p.x,-p.z);for(const poly of islandPolys){m.fillStyle='#485c52';m.beginPath();poly.forEach((v,i)=>i?m.lineTo(...v):m.moveTo(...v));m.closePath();m.fill()}for(const [pts,loop] of [...outerLoops.map(p=>[p,true]),...links.map(p=>[p,false])]){m.strokeStyle='#abb4ac';m.lineWidth=15;m.beginPath();pts.forEach((v,i)=>i?m.lineTo(...v):m.moveTo(...v));if(loop)m.closePath();m.stroke()}
 m.fillStyle='#abb4ac';for(let r of roads){m.fillRect(r-11,-151,22,302);m.fillRect(-151,r-11,302,22)}for(let pts of cityCurves){m.strokeStyle='#abb4ac';m.lineWidth=22;m.beginPath();pts.forEach((v,i)=>i?m.lineTo(...v):m.moveTo(...v));m.stroke()}
 m.fillStyle='#293b39';for(let b of buildings)m.fillRect(b.x-b.w/2,b.z-b.d/2,b.w,b.d);
 if((job!=='free'||customRoute)&&typeof m.stroke==='function'){
- const path=guidancePath(p,dest,!driving);m.strokeStyle='#edc56aa8';m.lineWidth=big?10:4;m.lineJoin='round';m.lineCap='round';m.setLineDash?.(!driving?[4,4]:[7,4]);m.beginPath();for(let i=0;i<path.length;i++)i?m.lineTo(...path[i]):m.moveTo(...path[i]);m.stroke();m.setLineDash?.([]);
+ const path=episode?airGuide(p,dest):guidancePath(p,dest,!driving);m.strokeStyle=episode?'#5effed':'#edc56aa8';m.lineWidth=big?10:4;m.lineJoin='round';m.lineCap='round';m.setLineDash?.(!driving?[4,4]:[7,4]);m.beginPath();for(let i=0;i<path.length;i++)i?m.lineTo(...path[i]):m.moveTo(...path[i]);m.stroke();m.setLineDash?.([]);
 }
+if(episode?.beam){m.fillStyle='#ff594789';m.beginPath();m.arc(episode.beam.x,episode.beam.z,7,0,Math.PI*2);m.fill()}
 for(let c of cars){m.fillStyle=c===driving?'#ffffff':c.cop?(c.pursuit?'#f06f65':'#70a6ed'):c.racer?'#f78a5c':c.recovery?'#e7c56e':c.ai?'#bdaa7d':'#7b9ca1';m.beginPath();m.arc(c.x,c.z,3.3,0,7);m.fill()}
-if(wanted&&searching&&lastSeen){m.fillStyle='#f0bd5729';m.beginPath();m.arc(lastSeen.x,lastSeen.z,24,0,Math.PI*2);m.fill()}if(job!=='free'||customRoute){m.fillStyle=customRoute?'#ffb254':'#edc56a';m.beginPath();m.arc(dest.x,dest.z,7,0,Math.PI*2);m.fill();}
+if(wanted&&searching&&lastSeen){m.fillStyle='#f0bd5729';m.beginPath();m.arc(lastSeen.x,lastSeen.z,24,0,Math.PI*2);m.fill()}if(job!=='free'||customRoute){m.fillStyle=episode?'#5effed':customRoute?'#ffb254':'#edc56a';m.beginPath();m.arc(dest.x,dest.z,7,0,Math.PI*2);m.fill();}
 m.fillStyle='#70d9aa';m.beginPath();m.arc(garage.x,garage.z,6,0,Math.PI*2);m.fill();m.fillStyle='#69c7f5';m.beginPath();m.arc(station.x,station.z,6,0,Math.PI*2);m.fill();m.fillStyle='#83a5ff';m.beginPath();m.arc(precinct.x,precinct.z,5.5,0,Math.PI*2);m.fill();m.fillStyle='#e8817e';m.beginPath();m.arc(clinic.x,clinic.z,5.5,0,Math.PI*2);m.fill();for(let n of contacts){m.fillStyle='#73cde8';m.fillRect(n.x-2.6,n.z-2.6,5.2,5.2)}
 for(let o of peds){m.fillStyle='#cfb798';m.fillRect(o.x-1,o.z-1,2,2)}if(big){m.font='bold 20px system-ui';m.textAlign='center';m.fillStyle='#f2f2e7';m.fillText?.('ХОЛМЫ',-320,-180);m.fillText?.('ЦЕНТР',0,-180);m.fillText?.('ПОРТ',310,-120)}
 m.translate(p.x,p.z);m.rotate(-p.a);if(big)m.scale(3.2,3.2);m.strokeStyle='#12211f';m.lineWidth=big?8:3;m.fillStyle='#fcffef';m.beginPath();m.moveTo(0,8);m.lineTo(-5,-5);m.lineTo(5,-5);m.closePath();m.stroke();m.fill();m.restore();
@@ -2844,21 +3094,24 @@ root.querySelector('.health').style.background=hp>50?'#82cf99':hp>20?'#dfb661':'
 root.querySelector('.status').textContent=driving?profile(driving).name+': '+hp+'%':equipped?'Патроны: '+ammo:'Пешком';
 root.querySelector('.money').textContent='₽ '+money;const fuel=driving?Math.round(driving.fuel??100):0;root.querySelector('.fuel-label').textContent=driving?fuel+'%':'—';root.querySelector('.fuelbar i').style.width=fuel+'%';root.querySelector('.fuelbar i').style.background=fuel<12?'#ed9571':'#79b9e8';root.querySelector('.refuel').setAttribute?.('data-mode',driving?'fuel':equipped?'armed':'weapon');root.querySelector('.refuel').textContent=driving?(Math.hypot(p.x-station.x,p.z-station.z)<11?'Заправить':'АЗС'):(equipped?'Убрать · '+ammo:'Оружие');if(aimButton){aimButton.hidden=!equipped||!!driving||!!transition;aimButton.setAttribute?.('aria-pressed',String(aiming))}const reticle=root.querySelector('.reticle');if(reticle)reticle.hidden=!(equipped&&aiming&&!driving&&!transition);
 const bearing=turn(!driving&&walkYaw!==null?(cameraState?.a??walkYaw):p.a,Math.atan2(dest.x-p.x,dest.z-p.z)),nav=Math.abs(bearing)>2.35?'↓':bearing>.36?'←':bearing<-.36?'→':'↑';
-root.querySelector('.mission').hidden=job==='free'&&!customRoute;root.querySelector('.mission').textContent=customRoute?nav+'  '+Math.round(Math.hypot(p.x-dest.x,p.z-dest.z))+' м':job==='free'?'':nav+' '+jobLabel()+' · '+Math.round(Math.hypot(p.x-dest.x,p.z-dest.z))+' м'+(job==='race'&&jobStage?' · '+Math.ceil(raceTime)+' с':job==='duel'&&jobStage?' · '+Math.ceil(duelTime)+' с':'');
+radioHUD();root.querySelector('.mission').hidden=!!episode||job==='free'&&!customRoute;root.querySelector('.mission').textContent=customRoute?nav+'  '+Math.round(Math.hypot(p.x-dest.x,p.z-dest.z))+' м':job==='free'?'':nav+' '+jobLabel()+' · '+Math.round(Math.hypot(p.x-dest.x,p.z-dest.z))+' м'+(job==='race'&&jobStage?' · '+Math.ceil(raceTime)+' с':job==='duel'&&jobStage?' · '+Math.ceil(duelTime)+' с':'');
 updateContextHUD();root.querySelector('.repair').textContent=atTill()?'Касса':!driving?(Math.hypot(p.x-clinic.x,p.z-clinic.z)<6?'Лечение':getContact()?'Разговор':'Действие'):Math.hypot(p.x-garage.x,p.z-garage.z)<12?'В гараж':'Гараж';root.querySelector('.life-text').textContent=Math.round(playerHP);root.querySelector('.lifebar i').style.width=playerHP+'%';root.querySelector('.clock').textContent=fmtClock()+(rain?' · 🌧':'');root.querySelector('.wanted').hidden=!wanted;root.querySelector('.wanted').textContent='★'.repeat(wanted);root.querySelector('.wanted').classList.toggle('searching',searching);
 
 }
-bootStage('Создание мира');reset();let last=0,lastRender=-100,frameCount=0;
+bootStage('Создание мира');reset();
+if(new URLSearchParams(location.search).get('episode')==='1')radioScreen('brief');
+let last=0,lastRender=-100,frameCount=0;
 function frame(now){
  try{
   const dt=last?Math.min(.08,(now-last)/1000):.016;last=now;
   const begin=typeof performance!=='undefined'?performance.now():0,n=Math.max(1,Math.ceil(dt/.025));
   if(panel==='jobs')engine.statusLine(root.querySelector('.asset-state'));bootStage('Обновление мира');for(let i=0;i<n;i++)update(dt/n);
+  if(panel==='broadcast'&&frameCount>0&&now-lastRender<160){requestAnimationFrame(frame);return}
   if(!shot||now-lastRender>=(touches.size?25:150)||shot.fresh){
    if(shot)shot.fresh=false;
    render();lastRender=now;frameCount++;
    window.__r17Boot?.ready(fallback?'Совместимый 3D':'WebGL',frameCount);
-   if(!shot&&begin&&qualityMode==='auto'){
+   if(!shot&&panel!=='broadcast'&&begin&&qualityMode==='auto'){
     const cost=performance.now()-begin;renderStats.frameMs=renderStats.frameMs*.85+cost*.15;
     slowFrames=clamp(slowFrames+(cost>34?2:cost<17?-1:0),0,100);
     if(slowFrames>30){adaptiveScale=Math.max(.72,adaptiveScale-.025);slowFrames=18}else if(slowFrames===0&&cost<15)adaptiveScale=Math.min(1,adaptiveScale+.003)

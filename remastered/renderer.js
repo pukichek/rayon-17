@@ -225,7 +225,7 @@ function streetLighting(scene,camera){
  }
  const light=layer(144,5,1),shade=layer(192,3,2),halo=layer(224,1,3);
  const history=new WeakMap();
- return function streets({groundHeight,p,cars,peds,props,profile,daylight,wetness,driving,elapsed,qualityMode}){
+ return function streets({episode,groundHeight,p,cars,peds,props,profile,daylight,wetness,driving,elapsed,qualityMode}){
   terrain=groundHeight;camera.updateMatrixWorld();
   const night=clamp((.81-daylight)*1.9,0,1),range=qualityMode==='eco'?34:58;
   const dist=o=>Math.hypot(o.x-p.x,o.z-p.z);
@@ -292,6 +292,14 @@ function streetLighting(scene,camera){
     const a=Math.atan2(camera.position.x-x,camera.position.z-z);
     light.stamp(x+Math.sin(a)*1.8,z+Math.cos(a)*1.8,a,2.13,8,1,.69,.34,k*wetness*.26)
    }
+  }
+  for(const [x,z] of [[-310,15],[319,36]]){
+   if(Math.hypot(p.x-x,p.z-z)>140)continue;
+   halo.stamp(x,z,0,3.8,3.8,1,.08,.025,.5+.48*Math.sin(elapsed*5),terrain(x,z)+29)
+  }
+  if(episode?.beam){
+   const b=episode.beam;light.stamp(b.x,b.z,0,12,12,1,.68,.33,.62);
+   if(episode.air){const a=episode.air;halo.stamp(a.x,a.z,0,4.2,4.2,.92,.89,.75,.9,a.y-1)}
   }
   light.finish();shade.finish();halo.finish()
  }
@@ -546,6 +554,41 @@ export function createDistrict(canvas){
    fragmentShader:'varying float dist;uniform float strength;void main(){float t=clamp(dist/15.,0.,1.);float scatter=(1.-exp(-t*3.))*exp(-t*3.8)*(1.-smoothstep(.68,1.,t));gl_FragColor=vec4(1.,.84,.58,scatter*strength);}'
   }));scene.add(lamp,lamp.target,volume);return {side,lamp,volume}
  });
+ const radioFX=new T.Group();scene.add(radioFX);
+ const portal=new T.MeshBasicMaterial({color:0x55ffdc,toneMapped:false,transparent:true,opacity:.88,depthWrite:false,side:T.DoubleSide});
+ const gate=new T.Mesh(new T.RingGeometry(.925,1,64),portal);gate.rotation.x=-Math.PI/2;radioFX.add(gate);
+ const pointer=new T.Mesh(new T.OctahedronGeometry(.66),portal);radioFX.add(pointer);
+ const marker=new T.Mesh(new T.CylinderGeometry(1,1,1,48,1,true),new T.ShaderMaterial({
+  transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,
+  vertexShader:'varying float v;void main(){v=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:'varying float v;void main(){gl_FragColor=vec4(.15,1.,.79,.37*(1.-v)*(1.-v));}'
+ }));radioFX.add(marker);
+ const warning=new T.Mesh(new T.RingGeometry(4.12,4.4,64),new T.MeshBasicMaterial({color:0xff8353,side:T.DoubleSide,toneMapped:false}));scene.add(warning);
+ const searchCone=new T.Mesh(beam,new T.ShaderMaterial({
+  transparent:true,blending:T.AdditiveBlending,side:T.DoubleSide,depthWrite:false,
+  vertexShader:'varying float v;void main(){v=position.z/15.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:'varying float v;void main(){gl_FragColor=vec4(1.,.89,.63,.055+.09*pow(max(0.,1.-v),2.));}'
+ }));scene.add(searchCone);
+ function updateRadio(){
+  const {episode:e,groundHeight:H,elapsed}=world;
+  radioFX.visible=!!e;searchCone.visible=warning.visible=!!(e?.beam&&e.air);
+  if(!e)return;
+  const [x,z]=e.route?e.route.points[e.gate]:[-45,-53];
+  const r=e.route?5:3.3;
+  radioFX.position.set(x,H(x,z)+.18,z);
+  const sx=(H(x+2,z)-H(x-2,z))*.25,sz=(H(x,z+2)-H(x,z-2))*.25;
+  radioFX.rotation.set(-Math.atan(sz),0,Math.atan(sx),'YXZ');
+  gate.scale.setScalar(r);
+  marker.position.y=1.48;marker.scale.set(r,3,r);
+  pointer.rotation.y=elapsed*1.6;pointer.position.y=3.45+.22*Math.sin(3*elapsed);pointer.scale.y=1.72;
+  if(!searchCone.visible)return;
+  const b=e.beam,a=e.air;
+  warning.position.set(b.x,H(b.x,b.z)+.23,b.z);
+  warning.rotation.set(-Math.PI/2-Math.atan((H(b.x,b.z+2)-H(b.x,b.z-2))*.25),0,Math.atan((H(b.x+2,b.z)-H(b.x-2,b.z))*.25),'ZXY');
+  warning.material.color.set(b.age>1.08?0xff3820:0xffbd63);
+  searchCone.position.set(a.x,a.y-.68,a.z);
+  searchCone.lookAt(warning.position);searchCone.scale.set(1.37,1.37,searchCone.position.distanceTo(warning.position)/15)
+ }
  const loader=new GLTFLoader(),textures=new T.TextureLoader(),fleet=new Map(),people=[];
  const fabric=weave(),storefront=shopInterior(scene,fabric);
  let world,count=0,loaded=false,maps=0,width=0,height=0;
@@ -687,7 +730,7 @@ export function createDistrict(canvas){
   }
  }
  function draw(data){
-  moving(data);renderer.render(scene,camera);
+  moving(data);updateRadio();renderer.render(scene,camera);
   if(!loaded){loaded=true;load()}
  }
  return {city:fixed,signs:(list,h)=>mountSigns(scene,list,h),plant:crowns=>plant(scene,crowns),begin,walker,vehicle,draw,statusLine}
