@@ -117,7 +117,7 @@ let arrestScene=null,arrestLock=0;
 let stat=[],buildings=[],obstacles=[],worldSigns=[],signals=[],props=[],debris=[],cars=[],peds=[],player,driving,elapsed=0,msgTime=0,broken=0,keys={},money=0,deliveries=0,missionIndex=0,shake=0;
 const destinations=[{x:-34,z:40},{x:40,z:112},{x:112,z:-40},{x:-120,z:-112},{x:40,z:-40}];
 const garage={x:-120,z:40}, station={x:139,z:62}, clinic={x:-139,z:-58}, precinct={x:137,z:-90}, raceCourse=[{x:-34,z:40},{x:40,z:112},{x:112,z:40},{x:40,z:-40}], contacts=[{x:-18,z:-23.3,a:0,name:'Миша · кафе',role:'night',col:'#c48f4d',text:'Забери горячий заказ и отвези его на заправку. У двери заказчик.'},{x:-128,z:47,a:Math.PI*.5,name:'Дима · механик',role:'recovery',col:'#4a8086',text:'В районе оставили побитую машину. Привези её в сервис и получишь премию.'},{x:134,z:62,a:-Math.PI*.5,name:'Лера · гонщица',role:'duel',col:'#9c6077',text:'Хочешь проверить себя? Три точки по району, честная гонка с соперником.'}],nightStops=[{x:-34,z:-25},{x:-18,z:-23.3},{x:124,z:62},{x:134,z:62}],parkingSpots=[{x:-47,z:-54,a:0},{x:47,z:75,a:0},{x:127,z:-72,a:0},{x:-127,z:58,a:0}], skins=['#b88d68','#d6ae88','#9e7059','#e4bc9b'];
-const clothes=['#cf8b45','#496b92','#8f4e45','#50806a','#a49a7e','#534e66'];
+const clothes=['#a46b37','#405872','#83413c','#416557','#aca389','#50485d','#714d3a','#333c46','#7e8874','#663849','#577781','#665e4e'];
 const clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
 const models={
  ambulance:{name:'Скорая помощь',acc:10,max:30,turn:1.75,w:.79,l:1.03,h:.85,col:'#e0e5df',steerLock:.59,grip:.86,brakes:9.8,redline:5400,idleRPM:820},
@@ -1989,7 +1989,7 @@ function market(){
 market();
 const inMarket=()=>!!player&&!driving&&!transition&&Math.abs(player.x-18)<3.95&&player.z>15.46&&player.z<20.35;
 const atTill=()=>inMarket()&&Math.abs(player.x-18)<1.9&&player.z>16.12&&player.z<18.48;
-const jackets=[['Индиго','#496b92'],['Терракота','#b94d32'],['Хвоя','#347266'],['Графит','#383947'],['Шафран','#d88d29']];
+const jackets=[['Индиго · кепка','#496b92'],['Терракота · жилет','#b94d32'],['Хвоя · худи','#347266'],['Графит · шапка','#383947'],['Шафран · спорт','#d88d29'],['Слива · длинные волосы','#865168']];
 function jacket(){
  try{const id=localStorage.getItem('r17-coat');return jackets.find(j=>j[1]===id)?.[1]||jackets[0][1]}catch{return jackets[0][1]}
 }
@@ -2519,7 +2519,7 @@ function spawnPeds(){
  function place(path,i){
   const n=path.samples.length;
   for(let j=0;j<n;j++){const v=path.samples[(Math.floor((i*.371%1)*n)+j)%n];if(!pedStaticSafe(v.x,v.z)||isRoad(v.x,v.z)||peds.some(o=>Math.hypot(o.x-v.x,o.z-v.z)<.75))continue;
-   peds.push({hp:100,state:'healthy',...v,path,progress:v.s,v:1.35+rnd()*.6,walk:rnd()*6,col:clothes[i%clothes.length],skin:skins[i%skins.length],active:true,stuck:0,crossing:null});return
+   peds.push({hp:100,state:'healthy',...v,path,progress:v.s,v:1.35+rnd()*.6,walk:rnd()*6,look:(i+Math.floor(i/6)*3)%6,col:clothes[i%clothes.length],skin:skins[i%skins.length],active:true,stuck:0,crossing:null});return
   }
  }
  for(let i=0;i<36&&central.length;i++)place(central[(i*7)%central.length],i);

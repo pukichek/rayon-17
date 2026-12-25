@@ -40,7 +40,7 @@ function batch(scene,materials,dynamic=false){
     for(let k=0;k<3;k++){
      dst[b+k]=src[a+k];dst[b+3+k]=src[a+7+k];
      const tone=linear[clamp(Math.round(src[a+3+k]*255),0,255)];
-     dst[b+6+k]=slot===1?.60:slot===2?.82:slot===3?.65:tone;
+     dst[b+6+k]=slot===1?.64:slot===2?.42+tone*.68:slot===3?.44+tone*.55:tone;
     }
     if(slot===6||slot===8){dst[b+9]=src[a+10];dst[b+10]=src[a+11];continue}
     const wall=slot===2;
@@ -88,6 +88,25 @@ function weave(){
  map.generateMipmaps=true;map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;map.needsUpdate=true;
  return map
 }
+// Presets use the same joints for walking, driving and hand-to-hand combat.
+// Layer masks change only when the actor assigned to this rig changes.
+const wardrobe=[
+ ['#283746','#30231d','#b2a288',1.01,'cap'],
+ ['#332d2b','#271c17','#d8be88',1.08,'vest'],
+ ['#23312e','#584437','#889e79',.95,'hood'],
+ ['#20232b','#191918','#969eae',1.04,'knit'],
+ ['#354053','#443122','#e3daca',.97,'stripe'],
+ ['#403b38','#6b4c36','#bc8951',.94,'long'],
+ ['#273e47','#312a26','#d6e8d9',1,'medic'],
+ ['#242c37','#372b20','#97a7b3',1.06,'uniform']
+];
+function outfit(o,hue,tone,hero){
+ if(o.medic||hue==='#168787'||hue==='#137a7c')return 6;
+ if(o.police||hue==='#344b69')return 7;
+ const chosen=['#496b92','#b94d32','#347266','#383947','#d88d29','#865168'].indexOf(hue);
+ if(hero&&chosen>=0)return chosen;
+ return o.look??((parseInt(hue.slice(1),16)+parseInt(tone.slice(1),16)*7)%6)
+}
 function resident(map,protagonist=false){
  const bones=[],pos=[],uv=[],normals=[],indices=[],weights=[],tris=[],tints=[],colors=[];
  function bone(parent,x,y,z){
@@ -103,7 +122,7 @@ function resident(map,protagonist=false){
    uv.push(a.uv.getX(i),cloth?.51+.46*a.uv.getY(i):.1);
    indices.push(joint,0,0,0);weights.push(1,0,0,0);
    colors.push(base.r,base.g,base.b);
-   if(color==='#496b92'||color==='#c7ab90'||color==='#332921')tints.push([offset+i,color]);
+   if(['#496b92','#c7ab90','#332921','#35414b','#dbc793'].includes(color))tints.push([offset+i,color]);
   }
   for(const k of g.index.array)tris.push(offset+k);
   g.dispose()
@@ -157,17 +176,82 @@ function resident(map,protagonist=false){
   tube(elbow,trim,arm+.035*side,0,1.06,[[.774,.053],[.816,.058]]);
   oval(elbow,skin,arm+.035*side,.739,.012,.044,.086,.055)
  }
+ const accent='#dbc793',layers=[];
+ function detail(kind,build){
+  const first=tris.length;build();layers.push({kind,first,end:tris.length})
+ }
+ function patch(j,c,x,y,z,w,h,d){
+  add(new T.BoxGeometry(w,h,d).translate(x,y,z),j,c,true)
+ }
+ detail(['cap','uniform'],()=>{
+  oval(head,trim,0,1.707,-.002,.137,.094,.146,true);
+  oval(head,trim,0,1.697,.143,.124,.013,.087);
+  patch(head,accent,0,1.735,.137,.052,.025,.009)
+ });
+ detail(['knit'],()=>{
+  oval(head,coat,0,1.727,-.008,.139,.118,.15,true);
+  tube(head,trim,0,-.006,1.09,[[1.653,.136],[1.702,.138],[1.713,.128]])
+ });
+ detail(['long'],()=>{
+  oval(head,hair,0,1.577,-.103,.14,.208,.088);
+  for(const s of [-1,1])oval(head,hair,s*.113,1.545,-.015,.035,.16,.069)
+ });
+ detail(['hood'],()=>{
+  oval(spine,coat,0,1.311,-.132,.212,.165,.118,true);
+  for(const s of [-1,1])patch(spine,accent,s*.052,1.295,.142,.009,.155,.01);
+  oval(spine,coat,0,1.003,.104,.147,.079,.031,true)
+ });
+ detail(['vest'],()=>{
+  tube(spine,trim,0,0,.72,[[.85,.196],[.88,.206],[1.05,.195],[1.27,.232],[1.34,.234],[1.39,.14]]);
+  for(const s of [-1,1]){
+   patch(spine,coat,s*.093,1.162,.138,.119,.146,.039);
+   patch(spine,accent,s*.093,1.209,.162,.117,.023,.009)
+  }
+ });
+ detail(['stripe','medic','uniform'],()=>{
+  tube(spine,accent,0,0,.705,[[1.2,.21],[1.248,.218]]);
+  for(const limb of parts){
+   const x=limb.side*.255;
+   tube(bones.indexOf(limb.shoulder),accent,x,0,1.08,[[1.193,.078],[1.24,.081]])
+  }
+ });
+ detail(['medic'],()=>{
+  patch(spine,'#eaf6ea',0,1.31,-.207,.13,.04,.011);
+  patch(spine,'#eaf6ea',0,1.31,-.207,.04,.13,.012)
+ });
+ // Defined eyelids, ears, jaw and sneaker details share the same skinned draw.
+ oval(head,skin,0,1.537,.036,.092,.084,.093);
+ for(const side of [-1,1]){
+  oval(head,'#e2c6af',side*.046,1.606,.131,.016,.006,.005);
+  oval(head,'#261e19',side*.046,1.606,.136,.006,.006,.003);
+  const j=bones.indexOf(parts.find(l=>l.side===side).foot);
+  for(let i=0;i<3;i++)patch(j,accent,side*.101,.154-i*.007,.078+i*.024,.087,.007,.012)
+ }
  const geometry=new T.BufferGeometry();
  for(const [name,array,size] of [['position',pos,3],['normal',normals,3],['color',colors,3],['uv',uv,2],['skinWeight',weights,4]])geometry.setAttribute(name,new T.Float32BufferAttribute(array,size));
  geometry.setAttribute('skinIndex',new T.Uint16BufferAttribute(indices,4));geometry.setIndex(tris);
  const group=new T.SkinnedMesh(geometry,new T.MeshStandardMaterial({map,vertexColors:true,roughness:.91,side:T.DoubleSide}));
  group.add(bones[root]);group.bind(new T.Skeleton(bones));group.castShadow=group.receiveShadow=true;group.frustumCulled=false;
+ const indexByCut=new Map();
+ function fitLayers(cut){
+  if(!indexByCut.has(cut)){
+   const active=tris.slice(0,layers[0].first);
+   for(const layer of layers)if(layer.kind.includes(cut)){
+    for(let i=layer.first;i<layer.end;i++)active.push(tris[i])
+   }
+   for(let i=layers[layers.length-1].end;i<tris.length;i++)active.push(tris[i]);
+   indexByCut.set(cut,new T.Uint16BufferAttribute(active,1))
+  }
+  geometry.setIndex(indexByCut.get(cut))
+ }
  let last='';
  function pose(o,walking,sit=0,turn=0,cockpit=false){
-  const hue=o.col||coat,tone=o.skin||skin,key=hue+tone+cockpit;
+  const hue=o.col||coat,tone=o.skin||skin,style=outfit(o,hue,tone,protagonist),key=hue+tone+cockpit+style;
   if(last!==key){
-   const variant=parseInt(hue.slice(1),16)%4;
-   const palette={[coat]:new T.Color(hue),[skin]:new T.Color(tone),[hair]:new T.Color([0x362619,0x191719,0x71503b,0x52463d][variant])};
+   const [denim,hairColor,edge,width,cut]=wardrobe[style],variant=style%4;
+   const palette={[coat]:new T.Color(hue),[skin]:new T.Color(tone),[hair]:new T.Color(hairColor),[pants]:new T.Color(denim),[accent]:new T.Color(edge)};
+   fitLayers(cut);
+   bones[spine].scale.set(width,1,width);
    const attr=geometry.attributes.color;
    for(const [i,id] of tints){const c=palette[id];attr.setXYZ(i,c.r,c.g,c.b)}
    attr.needsUpdate=true;last=key;
@@ -175,7 +259,10 @@ function resident(map,protagonist=false){
   }
   if(cockpit)bones[head].scale.setScalar(.001);
   const phase=o.walk||0,swing=walking?Math.sin(phase):0;
-  bones[spine].rotation.y=swing*.095;bones[head].rotation.y=-swing*.07;
+  const idle=walking||sit||o.armed||o.fist||o.pose?0:1,t=(o.idleTime||0)+style*1.74;
+  bones[spine].rotation.y=swing*.095+idle*.025*Math.sin(t*1.47);
+  bones[head].rotation.y=-swing*.07+idle*.18*Math.sin(t*.86);
+  bones[spine].position.y=.88+idle*.005*Math.sin(t*2.7);
   const n=o.nerves,slump=o.fallen?1:(o.slump||0);
   const passage=Math.sin(Math.PI*sit),reach=o.pose==='pull'?(o.pull||0):0;
   const duck=n?.duck||0,shock=Math.min(1,(o.flinch||0)*4),hands=n?.started&&n.mode==='yield';
@@ -510,7 +597,30 @@ function districtMaps(){
   }
  });
  panorama.mapping=T.EquirectangularReflectionMapping;panorama.colorSpace=T.SRGBColorSpace;
- return {paving,clouds,panorama}
+ // Local, seamless albedo maps keep the scene textured while PBR maps load.
+ const mottling=Float32Array.from({length:256*256},(_,i)=>cloudsAt((i%256)/256,(i>>8)/256)-.48);
+ const asphalt=pixels(256,256,(x,y,k,d)=>{
+  const v=clamp(84+52*mottling[k>>2]+(noise()-.5)*36+(noise()<.031?26:0),26,158);
+  d[k]=v;d[k+1]=v+2;d[k+2]=v+4
+ });
+ const bricks=Array.from({length:128},()=>noise()*33);
+ const masonry=pixels(256,256,(x,y,k,d)=>{
+  const row=y>>4,u=(x+(row%2)*16)%256;
+  const line=u%32===0||y%16===0;
+  const v=(noise()-.5)*21+mottling[k>>2]*52;
+  const b=bricks[row*8+(u>>5)];
+  d[k]=(line?154:147+b)+v;d[k+1]=(line?148:110+b)+v;d[k+2]=(line?139:91+b)+v
+ });
+ const turf=pixels(256,256,(x,y,k,d)=>{
+  const v=clamp(87+(noise()-.5)*54+mottling[k>>2]*84,42,172);
+  d[k]=v+8;d[k+1]=v+21;d[k+2]=v*.72
+ });
+ const roadWear=pixels(256,256,(x,y,k,d)=>{
+  const v=clamp(207+96*mottling[k>>2]+(noise()-.5)*28,132,255);
+  d[k]=d[k+1]=d[k+2]=v
+ });
+ for(const t of [asphalt,masonry,turf]){t.colorSpace=T.SRGBColorSpace;t.anisotropy=2}
+ return {paving,clouds,panorama,asphalt,masonry,turf,roadWear}
 }
 
 // Bake lettering once into a shared atlas. All signs face their own facade normal.
@@ -585,15 +695,15 @@ export function createDistrict(canvas){
  renderer.toneMapping=T.ACESFilmicToneMapping;
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(60,1,.17,350);
- const hemi=new T.HemisphereLight(0xdce9ff,0xa18b76),sun=new T.DirectionalLight();
+ const hemi=new T.HemisphereLight(0xdce9ff,0x927c69),sun=new T.DirectionalLight();
  sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-32,right:32,top:32,bottom:-32,near:1,far:155});
  sun.shadow.camera.updateProjectionMatrix();sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.00032;sun.shadow.normalBias=.045;
  scene.add(hemi,sun,sun.target);
- const pmrem=new T.PMREMGenerator(renderer),{clouds,paving,panorama}=districtMaps();
+ const pmrem=new T.PMREMGenerator(renderer),{clouds,paving,panorama,asphalt,masonry,turf,roadWear}=districtMaps();
  scene.environment=pmrem.fromEquirectangular(panorama).texture;panorama.dispose();pmrem.dispose();
  scene.fog=new T.FogExp2(0xaabdc9,.007);
  const standard=(o={})=>new T.MeshStandardMaterial({vertexColors:true,roughness:.88,side:T.DoubleSide,...o});
- const mats=[standard(),standard({color:0x57595b}),standard({color:0xb38570}),standard({color:0x788352}),standard({metalness:.26,roughness:.31}),standard({metalness:.38,roughness:.34}),standard({emissive:0xffecc9,emissiveMap:apartmentWindows()}),standard({roughness:1}),standard({map:plateMap(),roughness:.48}),standard({map:paving,roughness:.94}),standard({transparent:true,opacity:.19,depthWrite:false,roughness:.13,metalness:.16})];
+ const mats=[standard(),standard({map:asphalt,roughnessMap:roadWear}),standard({map:masonry}),standard({map:turf}),standard({metalness:.26,roughness:.31}),standard({metalness:.38,roughness:.34}),standard({emissive:0xffecc9,emissiveMap:apartmentWindows()}),standard({roughness:1}),standard({map:plateMap(),roughness:.48}),standard({map:paving,roughness:.94}),standard({transparent:true,opacity:.19,depthWrite:false,roughness:.13,metalness:.16})];
  let cityTiles=[];const fixed=src=>{cityTiles=cityBatches(scene,mats,src)},moving=batch(scene,mats,true),streets=streetLighting(scene,camera);
  const sky=new T.Mesh(new T.SphereGeometry(290,32,20),new T.ShaderMaterial({
   uniforms:{cloudMap:{value:clouds},drift:{value:0},wet:{value:0},horizon:{value:scene.fog.color},zenith:{value:new T.Color()},sunVec:{value:new T.Vector3()},light:{value:1}},
@@ -601,7 +711,9 @@ export function createDistrict(canvas){
   vertexShader:'varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader:`varying vec3 dir;uniform vec3 horizon,zenith,sunVec;uniform float light,drift,wet;uniform sampler2D cloudMap;
   void main(){vec3 d=normalize(dir);float s=max(dot(d,sunVec),0.);
-  vec3 col=mix(horizon,zenith,pow(max(d.y,0.),.55))+light*vec3(1.,.72,.4)*(.38*pow(s,14.)+4.*smoothstep(.9996,.9999,s));
+  vec3 col=mix(horizon,zenith,pow(max(d.y,0.),.55))+light*vec3(1.,.72,.4)*(.23*pow(s,12.)+.4*pow(s,164.)+4.*smoothstep(.99972,.99994,s));
+  float haze=pow(1.-clamp(d.y,0.,1.),5.);
+  col+=vec3(.30,.135,.054)*haze*pow(s,5.)*light*(1.-wet);
   vec2 uv=d.xz/(max(d.y,.0)+.16)*.19+vec2(drift,.03);
   float a=texture2D(cloudMap,uv).r*.69+texture2D(cloudMap,uv*2.83-vec2(drift*.4,.09)).r*.31;
   float cover=smoothstep(.39-wet*.13,.68-wet*.11,a)*smoothstep(.0,.13,d.y);
@@ -711,7 +823,9 @@ export function createDistrict(canvas){
      t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=2;
      if(field==='map'){t.colorSpace=T.SRGBColorSpace;mats[slot].color.set(0xffffff)}
      if(field==='normalMap')mats[slot].normalScale.setScalar(.52);
-     mats[slot][field]=t;mats[slot].needsUpdate=true;maps++;
+     const prior=mats[slot][field];mats[slot][field]=t;
+     if(prior)prior.dispose();else mats[slot].needsUpdate=true;
+     maps++;
     }catch(error){console.warn(id,kind,error)}
    }
   }
@@ -793,7 +907,7 @@ export function createDistrict(canvas){
   if(!people[index]){
    people[index]=resident(fabric,player);scene.add(people[index].group);
   }
-  const {group,pose}=people[index];pose(o,walking);
+  const {group,pose}=people[index];o.idleTime=world.elapsed;pose(o,walking);
   group.scale.setScalar(1);group.rotation.set(0,o.a,0);
   group.position.set(o.x,world.groundHeight(o.x,o.z)+.08,o.z);group.rotation.y=o.a;group.visible=true;
   return true
@@ -810,14 +924,14 @@ export function createDistrict(canvas){
   camera.position.fromArray(eye);camera.lookAt(...target);
   sky.position.copy(camera.position);
   const u=sky.material.uniforms;
-  scene.fog.color.set(0x19253b).lerp(new T.Color(0xc0d0dc),daylight**2).lerp(new T.Color(0xe8966b),dusk*.48);
+  scene.fog.color.set(0x19253b).lerp(new T.Color(0xc0d0dc),daylight**2).lerp(new T.Color(0xe49775),dusk*.40);
   const viewRange=qualityMode==='eco'?155:qualityMode==='balanced'?220:Infinity;
   scene.fog.density=(qualityMode==='eco'?.014:qualityMode==='balanced'?.0098:.0075)+.0045*wetness;
   for(const tile of cityTiles){const b=tile.geometry.boundingSphere;tile.visible=Math.hypot(b.center.x-p.x,b.center.z-p.z)-b.radius<=viewRange}
-  u.zenith.value.set(0x0b1224).lerp(new T.Color(0x416fac),Math.pow(daylight,1.7)).lerp(scene.fog.color,wetness*.68);
+  u.zenith.value.set(0x0b1224).lerp(new T.Color(0x386591),Math.pow(daylight,1.7)).lerp(scene.fog.color,wetness*.68);
   u.drift.value=elapsed*.0018;u.wet.value=wetness;
   u.sunVec.value.fromArray(sunDir);u.light.value=daylight*(1-wetness);
-  scene.environmentIntensity=.36+.84*daylight;
+  scene.environmentIntensity=.28+.73*daylight;
   hemi.intensity=.34+daylight*.88;
   sun.color.set(0xfff1dc).lerp(new T.Color(0xff994a),dusk);
   sun.intensity=3.1*daylight*(1-.65*wetness);
@@ -835,7 +949,12 @@ export function createDistrict(canvas){
   if(renderer.shadowMap.enabled&&(changed||qualityMode==='high'||elapsed-shadowAt>.16||Math.hypot(p.x-shadowX,p.z-shadowZ)>2)){
    shadowAt=elapsed;shadowX=p.x;shadowZ=p.z;renderer.shadowMap.needsUpdate=true
   }
-  mats[1].roughness=.92-.51*wetness;mats[9].roughness=.94-.32*wetness;
+  mats[1].roughness=.96-.46*wetness;mats[9].roughness=.95-.32*wetness;
+  mats[1].color.setScalar(1-.24*wetness);
+  mats[2].color.setScalar(1-.10*wetness);
+  mats[3].color.setScalar(1-.18*wetness);
+  mats[9].color.setScalar(1-.17*wetness);
+  renderer.toneMappingExposure=1.02+.12*(1-daylight);
   mats[6].emissiveIntensity=.19+1.29*(1-daylight);
   storefront(state);streets(state);
   for(const {lamp,volume,side} of lamps){
