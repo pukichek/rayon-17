@@ -462,7 +462,7 @@ function streetLighting(scene,camera){
 }
 
 // A single instanced canopy layer. Each leaf spray is generated once at startup.
-function plant(scene,crowns){
+function plant(scene,crowns,breeze){
  const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
  const ctx=canvas.getContext('2d');let seed=173;
  const rand=()=>((seed=seed*16807%2147483647)/2147483647);
@@ -477,6 +477,18 @@ function plant(scene,crowns){
  }
  const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;
  const mat=new T.MeshLambertMaterial({map:tex,alphaTest:.39,side:T.DoubleSide});
+ // Each crown responds to the same gust at a different phase.
+ mat.onBeforeCompile=shader=>{
+  shader.uniforms.streetBreeze=breeze;
+  shader.vertexShader='uniform vec2 streetBreeze;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+   #include <begin_vertex>
+   vec2 anchor=instanceMatrix[3].xz;
+   float phase=dot(anchor,vec2(.31,.17))+streetBreeze.x;
+   float flex=(position.y+.54)*streetBreeze.y;
+   transformed.x+=flex*(sin(phase)+.35*sin(2.7*phase));
+   transformed.z+=flex*.44*cos(phase*1.41);
+  `)
+ };
  const leaves=new T.InstancedMesh(new T.PlaneGeometry(1,1),mat,crowns.length*9);
  const o=new T.Object3D(),color=new T.Color();let idx=0;
  for(const {x,y,z,wx,hy,dz,col} of crowns){
@@ -488,7 +500,7 @@ function plant(scene,crowns){
    leaves.setColorAt(idx++,color.set(col).multiplyScalar(1.05+rand()*.68+h*.41))
   }
  }
- leaves.receiveShadow=true;scene.add(leaves);
+ leaves.receiveShadow=true;scene.add(leaves);return leaves;
 }
 
 function paintMap(w,h,draw){
@@ -735,12 +747,19 @@ export function createDistrict(canvas){
  sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-32,right:32,top:32,bottom:-32,near:1,far:155});
  sun.shadow.camera.updateProjectionMatrix();sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.00032;sun.shadow.normalBias=.045;
  scene.add(hemi,sun,sun.target);
+ const breeze={value:new T.Vector2()};let canopy;
+ const blueHour=new T.Color(0x9ab4e9),warmBounce=new T.Color(0xc49370),skyFill=new T.Color(0xdce9ff),groundFill=new T.Color(0x75695c);
+ const sunset=new T.Color(0xff9f63),hazeColor=new T.Color(0xe59a78),clearSky=new T.Color(0xb6cbd9),storm=new T.Color(0x788897),noon=new T.Color(0x396b9a);
  const pmrem=new T.PMREMGenerator(renderer),{clouds,paving,panorama,asphalt,masonry,turf,roadWear,plaster}=districtMaps();
  scene.environment=pmrem.fromEquirectangular(panorama).texture;panorama.dispose();pmrem.dispose();
  scene.fog=new T.FogExp2(0xaabdc9,.007);
  const standard=(o={})=>new T.MeshStandardMaterial({vertexColors:true,roughness:.88,side:T.DoubleSide,...o});
  const mats=[standard(),standard({map:asphalt,roughnessMap:roadWear}),standard({map:masonry}),standard({map:turf}),standard({metalness:.26,roughness:.31}),standard({metalness:.38,roughness:.34}),standard({emissive:0xffecc9,emissiveMap:apartmentWindows()}),standard({roughness:1}),standard({map:plateMap(),roughness:.48}),standard({map:paving,roughness:.94}),standard({transparent:true,opacity:.19,depthWrite:false,roughness:.13,metalness:.16})];
  mats.push(standard({map:plaster,roughness:.97}));
+ // Fine relief for local finishes, independent of streamed material downloads.
+ mats[11].bumpMap=plaster;mats[11].bumpScale=.018;
+ mats[9].bumpMap=paving;mats[9].bumpScale=.025;
+ mats[4].roughness=.22;mats[4].metalness=.35;
  const rubber=roadRubber(mats[1]);
  let cityTiles=[];const fixed=src=>{cityTiles=cityBatches(scene,mats,src)},moving=batch(scene,mats,true),streets=streetLighting(scene,camera);
  const sky=new T.Mesh(new T.SphereGeometry(290,32,20),new T.ShaderMaterial({
@@ -749,7 +768,7 @@ export function createDistrict(canvas){
   vertexShader:'varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader:`varying vec3 dir;uniform vec3 horizon,zenith,sunVec;uniform float light,drift,wet;uniform sampler2D cloudMap;
   void main(){vec3 d=normalize(dir);float s=max(dot(d,sunVec),0.);
-  vec3 col=mix(horizon,zenith,pow(max(d.y,0.),.55))+light*vec3(1.,.72,.4)*(.23*pow(s,12.)+.4*pow(s,164.)+4.*smoothstep(.99972,.99994,s));
+  vec3 col=mix(horizon,zenith,pow(max(d.y,0.),.55))+light*vec3(1.,.72,.4)*(.32*pow(s,10.)+.63*pow(s,150.)+4.*smoothstep(.99972,.99994,s));
   float haze=pow(1.-clamp(d.y,0.,1.),5.);
   col+=vec3(.30,.135,.054)*haze*pow(s,5.)*light*(1.-wet);
   vec2 uv=d.xz/(max(d.y,.0)+.16)*.19+vec2(drift,.03);
@@ -758,6 +777,8 @@ export function createDistrict(canvas){
   vec3 lit=mix(horizon*.63,vec3(.85,.89,.94),light*.83);
   vec3 vapor=mix(lit,zenith*.72,smoothstep(.53,.87,a))*(1.-wet*.34);
   vapor+=vec3(1.,.55,.29)*light*pow(s,9.)*max(.0,.72-a);
+  float rim=max(0.,a-texture2D(cloudMap,uv+sunVec.xz*.014).r);
+  vapor+=vec3(1.,.79,.52)*rim*light*pow(s,4.)*1.6;
   col=mix(col,vapor,cover*.88);
   gl_FragColor=vec4(col,1.);
   #include <tonemapping_fragment>
@@ -962,17 +983,21 @@ export function createDistrict(canvas){
   camera.position.fromArray(eye);camera.lookAt(...target);
   sky.position.copy(camera.position);
   const u=sky.material.uniforms;
-  scene.fog.color.set(0x19253b).lerp(new T.Color(0xc0d0dc),daylight**2).lerp(new T.Color(0xe49775),dusk*.40);
+  scene.fog.color.set(0x152039).lerp(clearSky,daylight**2).lerp(hazeColor,dusk*.59).lerp(storm,wetness*daylight*.43);
+  breeze.value.set(elapsed*(1.16+.5*wetness),qualityMode==='eco'?0:.017+.018*wetness);
+  if(canopy)canopy.castShadow=qualityMode==='high'&&daylight>.12;
   const viewRange=qualityMode==='eco'?155:qualityMode==='balanced'?220:Infinity;
   scene.fog.density=(qualityMode==='eco'?.014:qualityMode==='balanced'?.0098:.0075)+.0045*wetness;
   for(const tile of cityTiles){const b=tile.geometry.boundingSphere;tile.visible=Math.hypot(b.center.x-p.x,b.center.z-p.z)-b.radius<=viewRange}
-  u.zenith.value.set(0x0b1224).lerp(new T.Color(0x386591),Math.pow(daylight,1.7)).lerp(scene.fog.color,wetness*.68);
+  u.zenith.value.set(0x0b1224).lerp(noon,Math.pow(daylight,1.7)).lerp(scene.fog.color,wetness*.68);
   u.drift.value=elapsed*.0018;u.wet.value=wetness;
   u.sunVec.value.fromArray(sunDir);u.light.value=daylight*(1-wetness);
-  scene.environmentIntensity=.28+.73*daylight;
-  hemi.intensity=.34+daylight*.88;
-  sun.color.set(0xfff1dc).lerp(new T.Color(0xff994a),dusk);
-  sun.intensity=3.1*daylight*(1-.65*wetness);
+  scene.environmentIntensity=.24+.57*daylight+.1*wetness;
+  hemi.color.copy(blueHour).lerp(skyFill,daylight);
+  hemi.groundColor.copy(groundFill).lerp(warmBounce,dusk*.65);
+  hemi.intensity=.41+daylight*(.74+.28*wetness);
+  sun.color.set(0xfff3e3).lerp(sunset,dusk*(1-.64*wetness));
+  sun.intensity=3.45*daylight*(1-.73*wetness);
   sun.target.position.set(p.x,groundHeight(p.x,p.z),p.z);
   sun.position.copy(sun.target.position).addScaledVector(u.sunVec.value,78);
   renderer.shadowMap.enabled=qualityMode!=='eco';
@@ -987,13 +1012,15 @@ export function createDistrict(canvas){
   if(renderer.shadowMap.enabled&&(changed||qualityMode==='high'||elapsed-shadowAt>.16||Math.hypot(p.x-shadowX,p.z-shadowZ)>2)){
    shadowAt=elapsed;shadowX=p.x;shadowZ=p.z;renderer.shadowMap.needsUpdate=true
   }
-  mats[1].roughness=.96-.46*wetness;mats[9].roughness=.95-.32*wetness;
+  mats[1].roughness=.93-.54*wetness;mats[9].roughness=.92-.39*wetness;
+  mats[1].normalScale.setScalar(.52-.23*wetness);
+  mats[11].color.setScalar(1-.12*wetness);
   mats[1].color.setScalar(1-.24*wetness);
   mats[2].color.setScalar(1-.10*wetness);
   mats[3].color.setScalar(1-.18*wetness);
   mats[9].color.setScalar(1-.17*wetness);
   renderer.toneMappingExposure=1.02+.12*(1-daylight);
-  mats[6].emissiveIntensity=.19+1.29*(1-daylight);
+  mats[6].emissiveIntensity=.08+1.53*(1-daylight)**1.5;
   storefront(state);streets(state);rubber(state);
   for(const {lamp,volume,side} of lamps){
    const amount=driving&&driving.hp>0?clamp((.76-daylight)*2,0,1)*(driving.front>55?(side>0?0:.46):1):0;
@@ -1009,5 +1036,5 @@ export function createDistrict(canvas){
   moving(data);updateRadio();renderer.render(scene,camera);
   if(!loaded){loaded=true;load()}
  }
- return {city:fixed,signs:(list,h)=>mountSigns(scene,list,h),plant:crowns=>plant(scene,crowns),begin,walker,vehicle,seat,centralSeat,draw,statusLine}
+ return {city:fixed,signs:(list,h)=>mountSigns(scene,list,h),plant:crowns=>{canopy=plant(scene,crowns,breeze)},begin,walker,vehicle,seat,centralSeat,draw,statusLine}
 }
