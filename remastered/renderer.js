@@ -24,7 +24,7 @@ function batch(scene,materials,dynamic=false){
    if(dynamic)buffer.setUsage(T.DynamicDrawUsage);
    const g=new T.BufferGeometry();
    for(const [name,n,offset] of [['position',3,0],['normal',3,3],['color',3,6],['uv',2,9]])g.setAttribute(name,new T.InterleavedBufferAttribute(buffer,n,offset));
-   mesh=new T.Mesh(g,materials);mesh.receiveShadow=mesh.castShadow=true;mesh.frustumCulled=false;scene.add(mesh);
+   mesh=new T.Mesh(g,materials);mesh.receiveShadow=mesh.castShadow=true;mesh.frustumCulled=!dynamic;scene.add(mesh);
   }
   mesh.visible=true;const g=mesh.geometry,dst=buffer.array;g.clearGroups();g.setDrawRange(0,total);
   for(let i=0;i<11;i++)if(counts[i])g.addGroup(next[i],counts[i],i);
@@ -49,9 +49,23 @@ function batch(scene,materials,dynamic=false){
    }
   }
   buffer.clearUpdateRanges();buffer.addUpdateRange(0,total*11);buffer.needsUpdate=true;
+  if(!dynamic)g.computeBoundingSphere();
+  return mesh;
  }
 }
 
+// Group static triangles geographically so the camera and shadow camera can
+// discard distant districts. Preserve every triangle, UV and material.
+function cityBatches(scene,materials,source){
+ const tiles=new Map(),size=96;
+ for(let i=0;i<source.length;i+=36){
+  const x=(source[i]+source[i+12]+source[i+24])/3,z=(source[i+2]+source[i+14]+source[i+26])/3;
+  const key=Math.floor(x/size)+','+Math.floor(z/size);
+  let tile=tiles.get(key);if(!tile)tiles.set(key,tile=[]);
+  for(let j=0;j<36;j++)tile.push(source[i+j]);
+ }
+ const meshes=[];for(const tile of tiles.values()){const mesh=batch(scene,materials)(tile);if(mesh)meshes.push(mesh)}return meshes
+}
 function fit(obj,axis,size){
  const box=new T.Box3().setFromObject(obj),dim=box.getSize(new T.Vector3()),center=box.getCenter(new T.Vector3());
  const group=new T.Group();group.add(obj);obj.position.x-=center.x;obj.position.y-=box.min.y;obj.position.z-=center.z;
@@ -282,24 +296,24 @@ function streetLighting(scene,camera){
  const history=new WeakMap();
  return function streets({episode,groundHeight,p,cars,peds,props,profile,daylight,wetness,driving,elapsed,qualityMode}){
   terrain=groundHeight;camera.updateMatrixWorld();
-  const night=clamp((.81-daylight)*1.9,0,1),range=qualityMode==='eco'?34:58;
+  const night=clamp((.81-daylight)*1.9,0,1),range=qualityMode==='eco'?27:qualityMode==='balanced'?43:58;
   const dist=o=>Math.hypot(o.x-p.x,o.z-p.z);
   function feet(o){
    if(dist(o)>26)return;
    shade.stamp(o.x,o.z,o.a,o.down?1.7:1.55,o.down?3.1:1.18,0,0,0,.54);
-   if(!o.down&&dist(o)<12)for(const s of [-1,1]){
+   if(qualityMode!=='eco'&&!o.down&&dist(o)<12)for(const s of [-1,1]){
     const x=s*.112,z=.06+(o.active||o.walkSpeedActual>.14?s*Math.sin(o.walk||0)*.32:0);
     shade.stamp(o.x+x*Math.cos(o.a)+z*Math.sin(o.a),o.z-x*Math.sin(o.a)+z*Math.cos(o.a),o.a,.42,.71,0,0,0,.52)
    }
   }
   if(!driving)feet(p);
-  for(const o of peds)feet(o);
+  for(const o of peds)if(!o.loaded&&!o.onCot&&!o.hospital)feet(o);
   for(const c of cars){
    const d=dist(c);if(d>range)continue;
    const {x,z,a}=c,cs=Math.cos(a),sn=Math.sin(a),m=profile(c),l=m.l,w=m.w;
    const fall=clamp((range-d)/12,0,1);
    shade.stamp(x,z,a,4.76*w,8.35*l,0,0,0,.84*fall);
-   if(d<20)for(const side of [-1,1])for(const end of [-1,1]){
+   if(qualityMode!=='eco'&&d<(qualityMode==='balanced'?13:20))for(const side of [-1,1])for(const end of [-1,1]){
     const u=side*1.23*w,v=end*1.57*l;
     shade.stamp(x+cs*u+sn*v,z-sn*u+cs*v,a,.82,1.42,0,0,0,.68)
    }
@@ -343,7 +357,7 @@ function streetLighting(scene,camera){
    const x=lamp.x+.83,z=lamp.z,k=night*clamp((range+14-d)/19,0,1);
    light.stamp(x,z,0,13,13,1,.65,.29,k*.21);
    halo.stamp(x,z,0,2.65,2.65,1,.71,.37,k*.47,terrain(lamp.x,z)+4.82);
-   if(wetness>.04){
+   if(wetness>.04&&qualityMode!=='eco'){
     const a=Math.atan2(camera.position.x-x,camera.position.z-z);
     light.stamp(x+Math.sin(a)*1.8,z+Math.cos(a)*1.8,a,2.13,8,1,.69,.34,k*wetness*.26)
    }
@@ -567,9 +581,9 @@ function dentBody(car,c){
 }
 
 export function createDistrict(canvas){
- const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false});
+ const renderer=new T.WebGLRenderer({canvas,antialias:false,alpha:false,powerPreference:'high-performance'});
  renderer.toneMapping=T.ACESFilmicToneMapping;
- renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+ renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(60,1,.17,350);
  const hemi=new T.HemisphereLight(0xdce9ff,0xa18b76),sun=new T.DirectionalLight();
  sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-32,right:32,top:32,bottom:-32,near:1,far:155});
@@ -580,7 +594,7 @@ export function createDistrict(canvas){
  scene.fog=new T.FogExp2(0xaabdc9,.007);
  const standard=(o={})=>new T.MeshStandardMaterial({vertexColors:true,roughness:.88,side:T.DoubleSide,...o});
  const mats=[standard(),standard({color:0x57595b}),standard({color:0xb38570}),standard({color:0x788352}),standard({metalness:.26,roughness:.31}),standard({metalness:.38,roughness:.34}),standard({emissive:0xffecc9,emissiveMap:apartmentWindows()}),standard({roughness:1}),standard({map:plateMap(),roughness:.48}),standard({map:paving,roughness:.94}),standard({transparent:true,opacity:.19,depthWrite:false,roughness:.13,metalness:.16})];
- const fixed=batch(scene,mats),moving=batch(scene,mats,true),streets=streetLighting(scene,camera);
+ let cityTiles=[];const fixed=src=>{cityTiles=cityBatches(scene,mats,src)},moving=batch(scene,mats,true),streets=streetLighting(scene,camera);
  const sky=new T.Mesh(new T.SphereGeometry(290,32,20),new T.ShaderMaterial({
   uniforms:{cloudMap:{value:clouds},drift:{value:0},wet:{value:0},horizon:{value:scene.fog.color},zenith:{value:new T.Color()},sunVec:{value:new T.Vector3()},light:{value:1}},
   side:T.BackSide,depthWrite:false,
@@ -752,7 +766,7 @@ export function createDistrict(canvas){
  let seated=0;
  function seat(actor,c,point,amount){
   const hero=actor===world.p,active=hero||actor.pose;
-  if(!active&&!actor.nerves&&!actor.slump&&(seated>=6||Math.hypot(c.x-world.p.x,c.z-world.p.z)>25))return false;
+  if(!active&&!actor.nerves&&!actor.slump&&(seated>=(world.qualityMode==='eco'?2:world.qualityMode==='balanced'?4:6)||Math.hypot(c.x-world.p.x,c.z-world.p.z)>(world.qualityMode==='eco'?15:25)))return false;
   const index=hero?0:9+seated++;
   if(!people[index]){
    people[index]=resident(fabric,hero);scene.add(people[index].group)
@@ -774,7 +788,7 @@ export function createDistrict(canvas){
  }
  function walker(o,walking){
   const player=o===world.p;
-  if(o.down||o.eviction||o.police||(o.pose&&o.pose!=='cower'&&!(player&&world.transition&&['approach','pull'].includes(o.pose)))||o.cop||(!player&&count>=8)||Math.hypot(o.x-world.p.x,o.z-world.p.z)>34)return false;
+  if(o.down||o.eviction||o.police||(o.pose&&o.pose!=='cower'&&!(player&&world.transition&&['approach','pull'].includes(o.pose)))||o.cop||(!player&&count>=(world.qualityMode==='eco'?3:world.qualityMode==='balanced'?5:8))||Math.hypot(o.x-world.p.x,o.z-world.p.z)>(world.qualityMode==='eco'?17:world.qualityMode==='balanced'?26:34))return false;
   const index=player?0:++count;
   if(!people[index]){
    people[index]=resident(fabric,player);scene.add(people[index].group);
@@ -784,20 +798,22 @@ export function createDistrict(canvas){
   group.position.set(o.x,world.groundHeight(o.x,o.z)+.08,o.z);group.rotation.y=o.a;group.visible=true;
   return true
  }
+ let shadowMode='',shadowAt=-Infinity,shadowX=0,shadowZ=0,lastFov=0;
  function begin(state){
   world=state;
   const {w,h,eye,target,fov,sunDir,daylight,dusk,wetness,elapsed,p,driving,groundHeight,qualityMode}=state;
   count=0;seated=0;
   for(const entry of fleet.values())entry.group.visible=false;
   people.forEach(a=>a.group.visible=false);
-  if(w!==width||h!==height){
-   width=w;height=h;renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=fov;camera.updateProjectionMatrix()
-  }
+  if(w!==width||h!==height){width=w;height=h;renderer.setSize(w,h,false)}
+  if(camera.aspect!==w/h||lastFov!==fov){camera.aspect=w/h;camera.fov=lastFov=fov;camera.updateProjectionMatrix()}
   camera.position.fromArray(eye);camera.lookAt(...target);
   sky.position.copy(camera.position);
   const u=sky.material.uniforms;
   scene.fog.color.set(0x19253b).lerp(new T.Color(0xc0d0dc),daylight**2).lerp(new T.Color(0xe8966b),dusk*.48);
-  scene.fog.density=.0075+.0045*wetness;
+  const viewRange=qualityMode==='eco'?155:qualityMode==='balanced'?220:Infinity;
+  scene.fog.density=(qualityMode==='eco'?.014:qualityMode==='balanced'?.0098:.0075)+.0045*wetness;
+  for(const tile of cityTiles){const b=tile.geometry.boundingSphere;tile.visible=Math.hypot(b.center.x-p.x,b.center.z-p.z)-b.radius<=viewRange}
   u.zenith.value.set(0x0b1224).lerp(new T.Color(0x416fac),Math.pow(daylight,1.7)).lerp(scene.fog.color,wetness*.68);
   u.drift.value=elapsed*.0018;u.wet.value=wetness;
   u.sunVec.value.fromArray(sunDir);u.light.value=daylight*(1-wetness);
@@ -808,12 +824,23 @@ export function createDistrict(canvas){
   sun.target.position.set(p.x,groundHeight(p.x,p.z),p.z);
   sun.position.copy(sun.target.position).addScaledVector(u.sunVec.value,78);
   renderer.shadowMap.enabled=qualityMode!=='eco';
+  const shadowSize=qualityMode==='high'?1024:512,changed=shadowMode!==qualityMode;
+  if(changed){
+   shadowMode=qualityMode;
+   if(sun.shadow.mapSize.x!==shadowSize){
+    sun.shadow.mapSize.set(shadowSize,shadowSize);
+    if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}
+   }
+  }
+  if(renderer.shadowMap.enabled&&(changed||qualityMode==='high'||elapsed-shadowAt>.16||Math.hypot(p.x-shadowX,p.z-shadowZ)>2)){
+   shadowAt=elapsed;shadowX=p.x;shadowZ=p.z;renderer.shadowMap.needsUpdate=true
+  }
   mats[1].roughness=.92-.51*wetness;mats[9].roughness=.94-.32*wetness;
   mats[6].emissiveIntensity=.19+1.29*(1-daylight);
   storefront(state);streets(state);
   for(const {lamp,volume,side} of lamps){
    const amount=driving&&driving.hp>0?clamp((.76-daylight)*2,0,1)*(driving.front>55?(side>0?0:.46):1):0;
-   lamp.intensity=120*amount;volume.visible=amount>0;
+   lamp.intensity=(qualityMode==='eco'?72:120)*amount;volume.visible=amount>0&&qualityMode!=='eco';
    if(!amount)continue;
    const {x,z,a}=driving,s=Math.sin(a),c=Math.cos(a),y=groundHeight(x+s*2.15,z+c*2.15);
    lamp.position.set(x+s*2.15+c*side*.68,y+.8,z+c*2.15-s*side*.68);
