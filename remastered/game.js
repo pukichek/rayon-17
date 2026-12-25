@@ -1445,7 +1445,7 @@ function drawPanel(){
  html+='<h3>Город</h3>'+buttonHTML('Эвакуация в гараж · 50 ₽','tow')+buttonHTML('Пополнить игровые патроны · 40 ₽','ammo',false,money<40)+buttonHTML('Сменить день / ночь','time')+buttonHTML(rain?'Выключить дождь':'Включить дождь','rain',rain)+buttonHTML(muted?'Включить все звуки':'Выключить звук','audio',!muted)+buttonHTML('Подать звуковой сигнал','horn')+buttonHTML('Камера: '+['обзор сзади','низкая','высокая','капот','за рулём'][cameraMode],'camera')+buttonHTML('Графика: '+qualityLabels[qualityMode]+(qualityMode==='auto'?' · '+qualityLabels[graphics().mode]:''),'quality',qualityMode==='eco')+buttonHTML('Открыть стабильную V14','compat',!!fallback);
  html+='<p>Деньги, машины, тюнинг и число выполненных заказов сохраняются в этом браузере. В розыске не останавливайся около патруля, иначе будет штраф.</p>';
  }
- if(panel==='jobs')html=buttonHTML(job==='air'?'Частота 17 · продолжить':'01　Частота 17 · сюжет','episode')+buttonHTML('Фоторежим · пауза','photo')+buttonHTML(job==='free'?'24 ЧАСА · отметить магазин':'Магазин · доступен в свободном режиме','marketRoute',false,job!=='free')+'<p class="asset-state"></p>'+html+'<p><a style="color:#c6ddd9" href="./remastered/credits.html" target="_blank" rel="noopener">Модели и лицензии</a></p>';body.innerHTML=html;body.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>menuAction(b.dataset.action))
+ if(panel==='jobs')html=buttonHTML(job==='air'?'Частота 17 · продолжить':'01　Частота 17 · сюжет','episode')+buttonHTML('Фоторежим · пауза','photo')+buttonHTML(job==='free'?'24 ЧАСА · отметить магазин':'Магазин · доступен в свободном режиме','marketRoute',false,job!=='free')+'<p class="pc-help">WASD / стрелки — движение · Shift — бег · E — сесть / выйти · F — действие · G — заправка<br>Пробел — ручник или атака · Q — атака · X — блок / прицел · 1–4 — оружие · R — сменить · T — перезарядить<br>H — сигнал · B — смотреть назад · C — камера · Tab — карта · Esc — меню</p><p class="asset-state"></p>'+html+'<p><a style="color:#c6ddd9" href="./remastered/credits.html" target="_blank" rel="noopener">Модели и лицензии</a></p>';body.innerHTML=html;body.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>menuAction(b.dataset.action))
 }
 function menuAction(act){
  if(act==='episode'){if(job==='air')closePanel();else radioScreen('brief');return}
@@ -1763,7 +1763,7 @@ function building(x,z,w,d,h,col){
  const commercial=w>18&&h>=9&&cityHash(x,z,3)>.56;
  buildings.push({x,z,w,d,h,col:color,style,commercial});
  const atZ=(side,offset)=>z+side*(d/2+offset),atX=(side,offset)=>x+side*(w/2+offset);
- box(stat,x,h/2,z,w,h,d,color,0,brick?11:2);
+ box(stat,x,h/2,z,w,h,d,color,0,brick?11:19);
  box(stat,x,-.78,z,w,1.56,d,'#727a72');
  box(stat,x,.48,z,w+.14,.96,d+.14,brick?'#74665c':'#777e78');
  // Panel joints and brick pilasters use different spacing, with corner quoins only on masonry.
@@ -1818,7 +1818,7 @@ function building(x,z,w,d,h,col){
     for(let i=-1;i<=1;i++)box(stat,x+xx+.27,Y+i*.085,atZ(side,.574),.43,.021,.029,'#a6aba5')
    }
    // Recessed-looking balcony bays versus occasional open rail balconies.
-   if(floor>0&&(column+idx)%3===1&&(side===back||panel&&side===front&&column%2===1)){
+   if(floor>0&&(column+idx)%3===1&&(side===back||side===front&&(panel||cityHash(x+xx,z,82)>.45))){
     const protrude=panel?.90:1.02,bw=ww+.54;
     box(stat,x+xx,yy-.87,atZ(side,protrude*.5),bw+.16,.16,protrude+.2,'#9b9e96');
     if(enclosed){
@@ -2090,10 +2090,50 @@ for(const [region,poly] of [[0,west],[1,east]])for(let x=Math.min(...poly.map(q=
  const style=Math.abs(Math.round(x*13+z*7))%4;
  if(region===0&&style>1){let h=3+style*.8;ringsMesh(stat,x,h*.45,z,.6,h,.6,'#7c6550',0,[[-1,.9],[1,.65]],7);ringsMesh(stat,x,h,z,4.7,5.4,4.7,'#527447',0,[[-1,.65],[-.65,1],[.2,.82],[1,.02]],9);obstacles.push({x,z,r:.65,type:'tree'});continue}
  const w=region?13:8,d=region?16:9,h=region?5.5:3.9;
- buildings.push({x,z,w,d,h,col:region?'#a2a19a':'#d7c8ad'});
+ const previous=foundationHeight;foundationHeight=groundHeight(x,z);
+ const variant=Math.floor(cityHash(x,z,76)*4),masonry=variant===1;
+ const wall=region?['#a7ada9','#bc9885','#b3ac9c','#91a0a2'][variant]:['#d2c2a2','#c6a186','#9eb6ab','#b4bdc5'][variant];
+ const roof=region?'#53626b':['#724c42','#4f5c5b','#725246','#555967'][variant];
+ const trim=region?'#677174':'#e0d9c5';
+ box(stat,x,h/2,z,w,h,d,wall,0,masonry?11:19);
+ box(stat,x,-.54,z,w+.14,1.92,d+.14,'#686d68',0,19);
+ box(stat,x,h-.08,z,w+.52,.2,d+.6,trim);
+ box(stat,x,h+2.17,z,.22,.19,d+1.06,roof);
+ if(!region){
+  box(stat,x-1.42,h+1.39,z-1.6,.59,2.52,.68,'#936852',0,11);
+  box(stat,x-1.42,h+2.68,z-1.6,.79,.14,.87,'#575753')
+ }
  box(stat,x,h/2,z,w,h,d,region?'#a2a19a':'#d7c8ad');
- mesh(stat,x,h+1.1,z,w+1,2.2,d+1,region?'#5c6870':'#ad7863',0,[[-1,-1,-1],[1,-1,-1],[0,1,-1],[-1,-1,1],[1,-1,1],[0,1,1]],[[0,2,1],[3,4,5],[0,3,5,2],[2,5,4,1],[0,1,4,3]]);
- for(let j=-1;j<=1;j++)box(stat,x+j*w*.29,h*.57,z-d/2-.022,w*.18,h*.31,.07,'#48677a');
+ for(const side of [-1,1]){
+  const X=x+side*w/2;
+  for(const k of [-1,0,1]){
+   const Z=z+k*d*.30,Y=region?4:2.08,W=region?3.42:1.55,H=region?1.02:1.53;
+   const lit=cityHash(X,Z,5)<.29;
+   box(stat,X+side*.04,Y,Z,.13,H+.19,W+.17,trim);
+   box(stat,X+side*.13,Y,Z,.07,H,W,lit?'#d3b88f':'#3e5863',0,lit?12:4);
+   box(stat,X+side*.18,Y,Z,.06,H,.083,trim);
+   box(stat,X+side*.12,Y-H/2-.07,Z,.35,.12,W+.25,trim)
+  }
+  box(stat,X-side*.18,h/2,z+d/2+.1,.12,h,.13,'#505856');
+  const wx=x+side*w*.29,Z=z-d/2;
+  box(stat,wx,h*.56,Z-.04,w*.2,h*.33,.12,trim);
+  box(stat,wx,h*.56,Z-.13,w*.18,h*.30,.07,'#3f5561',0,4);
+  box(stat,wx,h*.56,Z-.19,.09,h*.30,.07,trim)
+ }
+ box(stat,x,h*.56,z-d/2-.04,w*.18,h*.31,.1,'#476577',0,4);
+ const face=z+d/2,D=region?4.7:1.24,H=region?3.76:2.32;
+ box(stat,x,H/2,face+.08,D+.38,H+.23,.22,trim);
+ box(stat,x,H/2,face+.22,D,H,.12,region?'#475962':'#50453b');
+ box(stat,x,H+.22,face+.56,D+.87,.15,1.22,roof);
+ if(region){
+  for(let k=1;k<10;k++)box(stat,x,H*k/10,face+.3,D,.055,.05,'#768182');
+  box(stat,x,h-.56,face+.05,w,.45,.16,'#805646')
+ }else{
+  box(stat,x,1.67,face+.3,.83,.76,.045,'#48677a',0,4);
+  for(const s of [-1,1])box(stat,x+s*.89,1.29,face+.94,.11,2.31,.11,trim);
+  box(stat,x,.08,face+.58,2.22,.19,1.2,'#827d72')
+ }
+ foundationHeight=previous;
  if(region)box(stat,x,h*.35,z+d/2+.03,w*.32,h*.65,.09,'#536370');else box(stat,x,h*.28,z+d/2+.03,1.15,h*.56,.08,'#746354');
 }
 for(let z of [62,121]){const x=390;if(!inPoly(x,z,east)||outerDist(x,z)<12)continue;ringsMesh(stat,x,3.8,z,8,7.6,8,'#929d9e',0,[[-1,.95],[.9,1],[1,.92]],16);ringsMesh(stat,x,8,z,8,1.5,8,'#6f787d',0,[[-1,1],[1,.25]],16);obstacles.push({x,z,r:4,type:'silo'})}
@@ -2511,15 +2551,52 @@ function attachSidewalk(e,avoid=null){
  for(const path of pedNavPaths){if(path===avoid)continue;for(const q of path.samples){const d=(q.x-e.x)**2+(q.z-e.z)**2;if(!best||d<best.d){best={path,q,d}}}}
  if(best){e.path=best.path;e.progress=best.q.s;e.evicted=false;e.stuck=0;e.navGoal={x:best.q.x,z:best.q.z};e.crossing=null;return true}return false
 }
+let crowdSeeds=[],nextCrowd=0;
+function cameraContains(V,P,x,z,pad=0){
+ const y=groundHeight(x,z)+.92,d=-(V[2]*x+V[6]*y+V[10]*z+V[14]);
+ return d+pad>.17&&Math.abs(V[0]*x+V[4]*y+V[8]*z+V[12])<=d/P[0]+pad&&
+ Math.abs(V[1]*x+V[5]*y+V[9]*z+V[13])<=d/P[5]+pad
+}
+function streamCrowd(eye,V,P,config){
+ if(elapsed<nextCrowd||shot||panel||mapOpen||inMarket())return;
+ nextCrowd=elapsed+.2;
+ const limit=config.mode==='eco'?8:config.mode==='balanced'?14:18;
+ let count=0;
+ for(const seed of crowdSeeds){
+  const o=seed.actor;if(!o)continue;
+  const i=peds.indexOf(o);
+  if(i<0){seed.actor=null;seed.wait=elapsed+12;continue}
+  const dist=Math.hypot(o.x-player.x,o.z-player.z);
+  if(dist<14||dist<config.pedRange+8&&cameraContains(V,P,o.x,o.z,2))seed.last=elapsed;
+  if(elapsed-seed.last>2&&o.hp===100&&!o.down&&!o.rag&&!o.witness&&!o.fear&&!o.counter&&!o.pose&&!o.crossing&&!o.inspect&&!o.talk&&!calls.has(o)&&!isRoad(o.x,o.z)){
+   peds.splice(i,1);seed.actor=null;seed.sleep=o;continue
+  }
+  count++
+ }
+ let added=0;
+ for(const seed of crowdSeeds){
+  if(count>=limit||added>=4)break;
+  if(seed.actor||seed.wait>elapsed)continue;
+  const samples=seed.path.samples,n=samples.length;
+  for(let j=0;j<(seed.sleep?1:Math.min(16,n));j++){
+   const v=seed.sleep||(j?samples[(seed.start+Math.floor(j*n/16))%n]:seed);
+   const {x,z}=v,d=(x-player.x)**2+(z-player.z)**2;
+   if(d<100||d>config.pedRange**2||!cameraContains(V,P,x,z)||isRoad(x,z)||!pedStaticSafe(x,z)||
+    peds.some(p=>(p.x-x)**2+(p.z-z)**2<25)||otherCar(x,z,null,.8)||!lineFree(eye[0],eye[2],x,z))continue;
+   const o=seed.sleep||{...seed,...v,progress:v.s,hp:100,state:'healthy',active:true,stuck:0,crossing:null};
+   seed.sleep=null;seed.actor=o;seed.last=elapsed;peds.push(o);count++;added++;break
+  }
+ }
+}
 function spawnPeds(){
- peds=[];pedNavPaths??=buildPedNav();
+ crowdSeeds=[];nextCrowd=.01; peds=[];pedNavPaths??=buildPedNav();
  // Spread civilians around the blocks and all island sidewalks without spawning on the road or inside scenery.
  const paths=pedNavPaths;
  const central=paths.filter(path=>Math.abs(path.samples[0].x)<151&&Math.abs(path.samples[0].z)<151),outside=paths.filter(path=>Math.abs(path.samples[0].x)>175);
  function place(path,i){
   const n=path.samples.length;
-  for(let j=0;j<n;j++){const v=path.samples[(Math.floor((i*.371%1)*n)+j)%n];if(!pedStaticSafe(v.x,v.z)||isRoad(v.x,v.z)||peds.some(o=>Math.hypot(o.x-v.x,o.z-v.z)<.75))continue;
-   peds.push({hp:100,state:'healthy',...v,path,progress:v.s,v:1.35+rnd()*.6,walk:rnd()*6,look:(i+Math.floor(i/6)*3)%6,col:clothes[i%clothes.length],skin:skins[i%skins.length],active:true,stuck:0,crossing:null});return
+  for(let j=0;j<n;j++){const v=path.samples[(Math.floor((i*.371%1)*n)+j)%n];if(!pedStaticSafe(v.x,v.z)||isRoad(v.x,v.z)||crowdSeeds.some(o=>Math.hypot(o.x-v.x,o.z-v.z)<.75))continue;
+   crowdSeeds.push({start:path.samples.indexOf(v),...v,path,progress:v.s,v:1.35+rnd()*.6,walk:rnd()*6,look:(i+Math.floor(i/6)*3)%6,col:clothes[i%clothes.length],skin:skins[i%skins.length]});return
   }
  }
  for(let i=0;i<36&&central.length;i++)place(central[(i*7)%central.length],i);
@@ -3185,7 +3262,7 @@ joyEl?.addEventListener?.('pointerdown',e=>{if(driving||transition||panel||joy.i
 joyEl?.addEventListener?.('pointermove',e=>{if(joy.id===e.pointerId)joyMove(e)});
 for(let name of ['pointerup','pointercancel','lostpointercapture'])joyEl?.addEventListener?.(name,e=>{if(joy.id===e.pointerId){joy.x=joy.y=0;joy.id=null;root.querySelector('.stick').style.transform='translate(0px,0px)'}});
 window.addEventListener('blur',clearKeys);document.addEventListener('visibilitychange',()=>{if(document.hidden){clearKeys();save()}});window.addEventListener('pagehide',()=>{clearKeys();save()});window.addEventListener('orientationchange',()=>{clearKeys();dragCam=null});
-const keyboard={ArrowUp:'go',w:'go',ArrowDown:'back',s:'back',ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right',' ':'hand'};
+const keyboard={ArrowUp:'go',KeyW:'go',ArrowDown:'back',KeyS:'back',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',Space:'hand',ShiftLeft:'sprint',ShiftRight:'sprint'};
 function cycleCamera(){
  if(!driving&&!transition){walkYaw=player.a;cameraState=null;cameraOrbit=0;message('Камера снова за персонажем',1.7);sfx('select');return}
  cameraMode=(cameraMode+1)%5;cameraState=null;cameraOrbit=0;save();message('Камера: '+['обзор сзади','низкая','высокая','капот','за рулём'][cameraMode],1.7);sfx('select')
@@ -3195,8 +3272,50 @@ canvas.addEventListener('pointerdown',e=>{if(panel||dragCam||mapOpen||transition
 canvas.addEventListener('pointermove',e=>{if(dragCam?.id===e.pointerId){const delta=(e.clientX-dragCam.x)*(aiming?.006:.010);if(dragCam.onFoot){if(aiming)dragSight(dragCam,e);else walkYaw=dragCam.walkYaw-delta}else cameraOrbit=clamp(dragCam.orbit-delta,-Math.PI,Math.PI)}});
 for(let name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,e=>{if(dragCam?.id===e.pointerId)dragCam=null})
 
-window.addEventListener('keydown',e=>{if(e.code==='KeyJ'&&episode&&!e.repeat){jamScan();return}if(arrestScene&&e.code==='Space'){e.preventDefault();resistNow();return}if(shot){if(e.key==='Escape')photoMode(false);return}initAudio();if(panel){if(e.key==='Escape'){if(panel==='broadcast')radioAction(['dial','fork'].includes(screenMode)?'abort':'back');else closePanel()}return}const key=({KeyW:'w',KeyA:'a',KeyS:'s',KeyD:'d'})[e.code]||e.key;if(keyboard[key]){setAction(keyboard[key],'k'+e.code,true);e.preventDefault()}if(!e.repeat){if(e.code==='KeyE'||e.key==='e')enter();if(e.code==='KeyF')interact();if(e.code==='KeyG')refuel();if(e.code==='KeyR')toggleWeapon();if(e.code==='KeyT')reloadWeapon();if(e.code==='KeyQ')fireWeapon();if(e.code==='KeyX'){if(equipped)toggleAim();else if(!weaponLocked()&&!player.fist)player.guard=true}if(e.code==='KeyH')horn();if(e.code==='KeyC')cycleCamera();if(e.code==='KeyM')openPanel('jobs')}});
-window.addEventListener('keyup',e=>{if(e.code==='KeyX'&&guardId===null)player.guard=false;const key=({KeyW:'w',KeyA:'a',KeyS:'s',KeyD:'d'})[e.code]||e.key;if(keyboard[key])setAction(keyboard[key],'k'+e.code,false)});
+function desktopDown(e){
+ const k=e.code;
+ if(e.ctrlKey||e.altKey||e.metaKey||e.target?.isContentEditable||/^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName))return;
+ if(shot){if(k==='Escape'&&!e.repeat)photoMode(false);return}
+ if(panel){
+  if(k==='Escape'&&!e.repeat){if(panel==='broadcast')radioAction(['dial','fork'].includes(screenMode)?'abort':'back');else closePanel()}
+  return
+ }
+ if(mapOpen){if(k==='Escape'||k==='Tab'){e.preventDefault();if(!e.repeat)showAtlas(false)}return}
+ if(!keyboard[k]&&!/^(Key[BEFGRTQXHCMJ]|Digit[1-4]|Escape|Tab)$/.test(k))return;
+ e.preventDefault();if(e.repeat)return;
+ initAudio();
+ if(arrestScene&&k==='Space'){resistNow();return}
+ if(k==='KeyJ'&&episode){jamScan();return}
+ if(k==='KeyQ'||k==='Space'&&!driving){
+  if(!weaponLocked()&&firePointer===null){firePointer=k;fireWeapon()}return
+ }
+ if(keyboard[k]){setAction(keyboard[k],'k'+k,true);return}
+ if(transition||arrestScene)return;
+ if(k.startsWith('Digit'))selectWeapon(Number(k[5])-1);
+ switch(k){
+  case 'KeyE':enter();break;
+  case 'KeyF':interact();break;
+  case 'KeyG':refuel();break;
+  case 'KeyR':toggleWeapon();break;
+  case 'KeyT':reloadWeapon();break;
+  case 'KeyX':if(equipped)toggleAim();else if(!weaponLocked()&&!player.fist)player.guard=true;break;
+  case 'KeyH':horn();break;
+  case 'KeyB':if(driving&&rearPointer===null){rearPointer=k;rearHeld=true}break;
+  case 'KeyC':cycleCamera();break;
+  case 'Tab':showAtlas(true);break;
+  case 'Escape':case 'KeyM':openPanel('jobs');break
+ }
+}
+function desktopUp(e){
+ const k=e.code;
+ if(k==='KeyX'&&guardId===null)player.guard=false;
+ if(k==='KeyB'&&rearPointer===k)releaseRear();
+ if(firePointer===k)firePointer=null;
+ if(keyboard[k])setAction(keyboard[k],'k'+k,false)
+}
+window.addEventListener('keydown',desktopDown);
+window.addEventListener('keyup',desktopUp);
+
 function local(out,c,x,y,z,w,h,d,col){
 if(c.model){const m=profile(c);x*=m.w;w*=m.w;z*=m.l;d*=m.l;y=.18+(y-.18)*m.h;h*=m.h}
 let cs=Math.cos(c.a),sn=Math.sin(c.a);
@@ -3691,7 +3810,7 @@ if(c.fuel===undefined)c.fuel=100;
 }else{c.throttle=0;c.brake=0;c.rpm=0;c.gear=0;c.s*=Math.exp(-2.8*dt);if(Math.abs(c.s)>.08)moveCar(c,dt);else c.s=0;if(msgTime<=0)notice.textContent='Машина разбита. Выйди и найди другую.'}
 player.x=c.x;player.z=c.z;player.a=c.a;
 }else{
-let mag=Math.hypot(joy.x,joy.y),speed=0,heading=player.moveHeading??player.a,canRun=mag>.83&&!aiming&&!inMarket()&&!sprintLock&&stamina>0;
+let mag=Math.hypot(joy.x,joy.y),speed=0,heading=player.moveHeading??player.a,canRun=(mag>.83||keys.sprint)&&!aiming&&!inMarket()&&!sprintLock&&stamina>0;
 if(mag>.10){heading=(walkYaw??joy.heading)-Math.atan2(joy.x,-joy.y);speed=3.85*clamp((mag-.10)/.73,0,1)+(canRun?2.75*clamp((mag-.83)/.17,0,1):0)}
 else{const dx=(keys.right?1:0)-(keys.left?1:0),dy=(keys.back?1:0)-(keys.go?1:0);if(dx||dy){heading=(walkYaw??player.a)-Math.atan2(dx,-dy);speed=(canRun?6.6:3.85)}}
 {stamina=Math.min(100,stamina+dt*8);if(stamina>24)sprintLock=false}
@@ -4426,6 +4545,8 @@ const visible=(o,range)=>{
  // Keep a generous allowance for wide landscape cameras and nearby shadows.
  return forward>-12&&side<Math.max(14,forward*2.15+12)
 };
+const V=view(eye,target),P=perspective(w/h);
+streamCrowd(eye,V,P,config);
 engine.begin({w,h,cockpit:inCockpit(),episode,chassis,tyreHeight,inside:inMarket(),cars,peds,props,eye,target,fov:2*Math.atan(1/perspective(w/h)[5])*180/Math.PI,sunDir,daylight,dusk,wetness,elapsed,p,driving,transition,groundHeight,profile,qualityMode:shot?'high':config.mode,job});
 bootStage('Геометрия объектов');const dyn=dynamicTriangles;dyn.length=0;
 for(let o of signals)if(visible(o,config.propRange)){
@@ -4455,7 +4576,7 @@ if(cacheable)propGeometry.set(o,{x:o.x,z:o.z,hp:o.hp,data:dyn.slice(first)});
 }
 for(let d of debris){if(!visible(d,config.propRange))continue;if(d.type==='door'){let q={x:d.x,z:d.z,a:d.a};beveled(dyn,q,0,d.y,0,.12,.77,1.52,d.col,.85,.86);box(dyn,d.x,d.y+.45,d.z,.095,.35,1.42,'#354d60',d.a)}else if(d.type==='chip')box(dyn,d.x,d.y,d.z,.048,.025,.085,d.col,d.a);else box(dyn,d.x,d.y,d.z,.18,.18,.6,d.col,d.a)}
 drawRescue(dyn);cars.forEach(c=>{if(c!==driving&&c!==transition?.car&&!visible(c,config.carRange))return;const loaded=!c.ambulance&&engine.vehicle(c);if(!loaded)drawCar(dyn,c);drawOccupants(dyn,c,loaded);const o=c.officer;if(o&&Math.hypot(o.x-p.x,o.z-p.z)<95){drawPerson(dyn,o,o.active||o.pose==='seatExit');if(!o.down&&(o.pose==='aim'||o.pose==='reload')){local(dyn,o,.09,o.pose==='reload'?1.03:1.22,o.pose==='reload'?.39:.66,.10,.12,.27,'#30353a');if(o.shotFlash>0)local(dyn,o,.09,1.22,.84,.14,.14,.14,'#f8deb4')}}});
-for(let o of peds)if(!o.onCot&&!o.loaded&&!o.hospital&&visible(o,config.pedRange)){if(o.kneel||!engine.walker(o,o.active))drawPerson(dyn,o,o.active||o.eviction);}
+for(let o of peds)if(!o.onCot&&!o.loaded&&!o.hospital&&visible(o,config.pedRange)&&cameraContains(V,P,o.x,o.z,1.8)){if(o.kneel||!engine.walker(o,o.active))drawPerson(dyn,o,o.active||o.eviction);}
 p.armed=equipped&&!driving&&!transition&&!arrestScene;
 p.kick=p.armed?clamp(1-(elapsed-lastShotAt)/.16,0,1)**2:0;
 p.load=p.armed&&reloadIndex>=0?Math.sin(Math.PI*clamp((reloadAt-elapsed)/weaponSpec().reload,0,1)):0;

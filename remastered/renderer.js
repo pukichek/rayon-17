@@ -5,17 +5,17 @@ import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 const assetRoot='https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/6927e3f720516e33929f0361d564a2c075f4b3d2/Models/';
 const clamp=T.MathUtils.clamp;
 const linear=Float32Array.from({length:256},(_,i)=>T.ColorManagement.toWorkingColorSpace(new T.Color(i/255,i/255,i/255),T.SRGBColorSpace).r);
-const matIndex=m=>m===18?10:m===17?9:m===16?8:m===1?1:m===11?2:m===3?3:m===4?4:m===8?5:m===12?6:m===9?7:0;
+const matIndex=m=>m===19?11:m===18?10:m===17?9:m===16?8:m===1?1:m===11?2:m===3?3:m===4?4:m===8?5:m===12?6:m===9?7:0;
 
 // Convert the original world triangles to one reusable interleaved buffer per batch.
 function batch(scene,materials,dynamic=false){
  let mesh,buffer,capacity=0;
- const counts=new Uint32Array(11),next=new Uint32Array(11);
+ const counts=new Uint32Array(12),next=new Uint32Array(12);
  return function upload(src){
   if(src.length%36)throw Error('Incomplete triangle');
   counts.fill(0);
   for(let i=0;i<src.length;i+=36)if(src[i+6]!==7)counts[matIndex(src[i+6])]+=3;
-  let total=0;for(let i=0;i<11;i++){next[i]=total;total+=counts[i]}
+  let total=0;for(let i=0;i<12;i++){next[i]=total;total+=counts[i]}
   if(!total){if(mesh)mesh.visible=false;return}
   if(capacity<total){
    if(mesh){scene.remove(mesh);mesh.geometry.dispose()}
@@ -27,7 +27,7 @@ function batch(scene,materials,dynamic=false){
    mesh=new T.Mesh(g,materials);mesh.receiveShadow=mesh.castShadow=true;mesh.frustumCulled=!dynamic;scene.add(mesh);
   }
   mesh.visible=true;const g=mesh.geometry,dst=buffer.array;g.clearGroups();g.setDrawRange(0,total);
-  for(let i=0;i<11;i++)if(counts[i])g.addGroup(next[i],counts[i],i);
+  for(let i=0;i<12;i++)if(counts[i])g.addGroup(next[i],counts[i],i);
   for(let i=0;i<src.length;i+=36){
    const code=src[i+6];if(code===7)continue;
    const slot=matIndex(code),base=next[slot];next[slot]+=3;
@@ -43,7 +43,7 @@ function batch(scene,materials,dynamic=false){
      dst[b+6+k]=slot===1?.64:slot===2?.42+tone*.68:slot===3?.44+tone*.55:tone;
     }
     if(slot===6||slot===8){dst[b+9]=src[a+10];dst[b+10]=src[a+11];continue}
-    const wall=slot===2;
+    const wall=slot===2||slot===11;
     dst[b+9]=wall?(Math.abs(src[a+7])>.5?z:x)/3:x/(slot===3?4:3.2);
     dst[b+10]=wall?y/3:z/(slot===3?4:3.2);
    }
@@ -619,8 +619,14 @@ function districtMaps(){
   const v=clamp(207+96*mottling[k>>2]+(noise()-.5)*28,132,255);
   d[k]=d[k+1]=d[k+2]=v
  });
- for(const t of [asphalt,masonry,turf]){t.colorSpace=T.SRGBColorSpace;t.anisotropy=2}
- return {paving,clouds,panorama,asphalt,masonry,turf,roadWear}
+ // Tileable lime render with mineral grains and vertical rain stains.
+ const plaster=pixels(256,256,(x,y,k,d)=>{
+  const patch=mottling[k>>2],rain=mottling[(y>>3)*256+x];
+  const val=clamp(235+patch*68+(noise()-.5)*34-Math.max(0,rain)*59-(noise()<.015?46:0),124,251);
+  d[k]=val+3;d[k+1]=val;d[k+2]=val-5
+ });
+ for(const t of [asphalt,masonry,turf,plaster]){t.colorSpace=T.SRGBColorSpace;t.anisotropy=2}
+ return {paving,clouds,panorama,asphalt,masonry,turf,roadWear,plaster}
 }
 
 // Bake lettering once into a shared atlas. All signs face their own facade normal.
@@ -699,11 +705,12 @@ export function createDistrict(canvas){
  sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-32,right:32,top:32,bottom:-32,near:1,far:155});
  sun.shadow.camera.updateProjectionMatrix();sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.00032;sun.shadow.normalBias=.045;
  scene.add(hemi,sun,sun.target);
- const pmrem=new T.PMREMGenerator(renderer),{clouds,paving,panorama,asphalt,masonry,turf,roadWear}=districtMaps();
+ const pmrem=new T.PMREMGenerator(renderer),{clouds,paving,panorama,asphalt,masonry,turf,roadWear,plaster}=districtMaps();
  scene.environment=pmrem.fromEquirectangular(panorama).texture;panorama.dispose();pmrem.dispose();
  scene.fog=new T.FogExp2(0xaabdc9,.007);
  const standard=(o={})=>new T.MeshStandardMaterial({vertexColors:true,roughness:.88,side:T.DoubleSide,...o});
  const mats=[standard(),standard({map:asphalt,roughnessMap:roadWear}),standard({map:masonry}),standard({map:turf}),standard({metalness:.26,roughness:.31}),standard({metalness:.38,roughness:.34}),standard({emissive:0xffecc9,emissiveMap:apartmentWindows()}),standard({roughness:1}),standard({map:plateMap(),roughness:.48}),standard({map:paving,roughness:.94}),standard({transparent:true,opacity:.19,depthWrite:false,roughness:.13,metalness:.16})];
+ mats.push(standard({map:plaster,roughness:.97}));
  let cityTiles=[];const fixed=src=>{cityTiles=cityBatches(scene,mats,src)},moving=batch(scene,mats,true),streets=streetLighting(scene,camera);
  const sky=new T.Mesh(new T.SphereGeometry(290,32,20),new T.ShaderMaterial({
   uniforms:{cloudMap:{value:clouds},drift:{value:0},wet:{value:0},horizon:{value:scene.fog.color},zenith:{value:new T.Color()},sunVec:{value:new T.Vector3()},light:{value:1}},
