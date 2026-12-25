@@ -553,6 +553,36 @@ function shopInterior(scene,fabric){
 }
 
 // Tileable strata for the sky, concrete paving and a low-cost city reflection probe.
+// Asphalt UVs are world XZ / 3.2. A moving, white-bordered occlusion
+// mask darkens only the road surface and cannot float or z-fight.
+function roadRubber(material){
+ const size=512,span=64,scale=size/span;
+ const sheet=document.createElement('canvas');sheet.width=sheet.height=size;
+ const ctx=sheet.getContext('2d'),map=new T.CanvasTexture(sheet);
+ map.flipY=false;map.repeat.set(3.2/span,3.2/span);
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,size,size);
+ material.aoMap=map;material.aoMapIntensity=1;
+ let last=-1,dirty=false;
+ return ({p,elapsed,skidMarks=[]})=>{
+  if(!skidMarks.length&&!dirty)return;
+  if(elapsed>=last&&elapsed-last<.065&&dirty&&skidMarks.length)return;
+  last=elapsed;dirty=!!skidMarks.length;
+  const x=Math.round(p.x)-span/2,z=Math.round(p.z)-span/2;
+  map.offset.set(-x/span,-z/span);
+  ctx.globalAlpha=1;ctx.fillRect(0,0,size,size);
+  ctx.lineCap='round';ctx.strokeStyle='#121212';
+  for(const {a,b,life,strength} of skidMarks){
+   if(Math.abs(b.x-x-32)>36||Math.abs(b.z-z-32)>36)continue;
+   ctx.beginPath();ctx.moveTo((a.x-x)*scale,(a.z-z)*scale);ctx.lineTo((b.x-x)*scale,(b.z-z)*scale);
+   const alpha=strength*Math.min(1,life/6);
+   ctx.lineWidth=.29*scale;ctx.globalAlpha=alpha*.28;ctx.stroke();
+   ctx.lineWidth=.18*scale;ctx.globalAlpha=alpha*.87;ctx.stroke()
+  }
+  ctx.globalAlpha=1;ctx.fillRect(0,0,size,2);ctx.fillRect(0,size-2,size,2);
+  ctx.fillRect(0,0,2,size);ctx.fillRect(size-2,0,2,size);
+  map.needsUpdate=true
+ }
+}
 function districtMaps(){
  let seed=217;
  const noise=()=>((seed=seed*16807%2147483647)/2147483647);
@@ -711,6 +741,7 @@ export function createDistrict(canvas){
  const standard=(o={})=>new T.MeshStandardMaterial({vertexColors:true,roughness:.88,side:T.DoubleSide,...o});
  const mats=[standard(),standard({map:asphalt,roughnessMap:roadWear}),standard({map:masonry}),standard({map:turf}),standard({metalness:.26,roughness:.31}),standard({metalness:.38,roughness:.34}),standard({emissive:0xffecc9,emissiveMap:apartmentWindows()}),standard({roughness:1}),standard({map:plateMap(),roughness:.48}),standard({map:paving,roughness:.94}),standard({transparent:true,opacity:.19,depthWrite:false,roughness:.13,metalness:.16})];
  mats.push(standard({map:plaster,roughness:.97}));
+ const rubber=roadRubber(mats[1]);
  let cityTiles=[];const fixed=src=>{cityTiles=cityBatches(scene,mats,src)},moving=batch(scene,mats,true),streets=streetLighting(scene,camera);
  const sky=new T.Mesh(new T.SphereGeometry(290,32,20),new T.ShaderMaterial({
   uniforms:{cloudMap:{value:clouds},drift:{value:0},wet:{value:0},horizon:{value:scene.fog.color},zenith:{value:new T.Color()},sunVec:{value:new T.Vector3()},light:{value:1}},
@@ -963,7 +994,7 @@ export function createDistrict(canvas){
   mats[9].color.setScalar(1-.17*wetness);
   renderer.toneMappingExposure=1.02+.12*(1-daylight);
   mats[6].emissiveIntensity=.19+1.29*(1-daylight);
-  storefront(state);streets(state);
+  storefront(state);streets(state);rubber(state);
   for(const {lamp,volume,side} of lamps){
    const amount=driving&&driving.hp>0?clamp((.76-daylight)*2,0,1)*(driving.front>55?(side>0?0:.46):1):0;
    lamp.intensity=(qualityMode==='eco'?72:120)*amount;volume.visible=amount>0&&qualityMode!=='eco';
