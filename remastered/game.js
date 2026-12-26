@@ -1395,10 +1395,11 @@ function takeWheel(c){
  if(c.cop||c.ambulance)raiseWanted(1)
 }
 function inPath(o,c,next){
- if(o.down||o.eviction||o.bail||o.leaveVan||o.loaded||o.onCot||!nearCar(o.x,o.z,next,.43))return false;
+ if(o.down||o.hospital||o.extracted||o.seatedIn||o.pose==='seatExit'||o.eviction||o.bail||o.leaveVan||o.loaded||o.onCot||!nearCar(o.x,o.z,next,.43))return false;
  const dx=o.x-c.x,dz=o.z-c.z,along=(dx*Math.sin(c.a)+dz*Math.cos(c.a))*Math.sign(c.s);
  // A disembarking actor beside or behind the car cannot pin it to the kerb.
- return along>carExt(c).l-.2||Math.hypot(next.x-o.x,next.z-o.z)<Math.hypot(dx,dz)-.001&&Math.abs(dx*Math.cos(c.a)-dz*Math.sin(c.a))<carExt(c).w+.18
+ const across=Math.abs(dx*Math.cos(c.a)-dz*Math.sin(c.a));
+ return along>carExt(c).l-.2||along>0&&across<carExt(c).w+.46&&Math.hypot(next.x-o.x,next.z-o.z)<Math.hypot(dx,dz)
 }
 function nearVehicle(){let best=null,d=3.65;for(const c of cars){if(c.hp<=0||c.bail||c.extraction||c.officer&&(c.officer.exitAge<1||c.officer.seatAge!==undefined)||c.crewDoor||Math.abs(c.s)>=1.2)continue;const q=Math.hypot(c.x-player.x,c.z-player.z);if(q<d){best=c;d=q}}return best}
 function contextualActions(){const context={enter:false,repair:'',fuel:false};if(transition||panel||(typeof arrestScene!=='undefined'&&arrestScene))return context;
@@ -1496,7 +1497,7 @@ function drawPanel(){
  html+='<h3>Город</h3>'+buttonHTML('Эвакуация в гараж · 50 ₽','tow')+buttonHTML('Пополнить игровые патроны · 40 ₽','ammo',false,money<40)+buttonHTML('Сменить день / ночь','time')+buttonHTML(rain?'Выключить дождь':'Включить дождь','rain',rain)+buttonHTML(muted?'Включить все звуки':'Выключить звук','audio',!muted)+buttonHTML('Подать звуковой сигнал','horn')+buttonHTML('Камера: '+['обзор сзади','низкая','высокая','капот','за рулём'][cameraMode],'camera')+buttonHTML('Открыть стабильную V14','compat',!!fallback);
  html+='<p>Деньги, машины, тюнинг и число выполненных заказов сохраняются в этом браузере. В розыске не останавливайся около патруля, иначе будет штраф.</p>';
  }
- if(panel==='jobs')html=buttonHTML('Настройки графики · '+qualityLabels[qualityMode],'graphics')+buttonHTML('Гардероб · '+jackets.length+' комплектов','wardrobe')+buttonHTML(job==='air'?'Частота 17 · продолжить':'01　Частота 17 · сюжет','episode')+buttonHTML('Фоторежим · пауза','photo')+buttonHTML(job==='free'?'24 ЧАСА · отметить магазин':'Магазин · доступен в свободном режиме','marketRoute',false,job!=='free')+'<p class="pc-help">WASD / стрелки — движение · Shift — бег · F — сесть / выйти · E — действие · G — заправка<br>Пробел — ручник или атака · L — захват мыши · ЛКМ / Q — атака · ПКМ — точный прицел / блок · X — блок / прицел · 1–4 или колесо — оружие · R / T — перезарядить<br>H — сигнал · B — смотреть назад · C — камера · Tab — карта · M — меню · Esc — отпустить мышь / меню</p><p class="asset-state"></p>'+html+'<p><a style="color:#c6ddd9" href="./remastered/credits.html" target="_blank" rel="noopener">Модели и лицензии</a></p>';body.innerHTML=html;body.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>menuAction(b.dataset.action))
+ if(panel==='jobs')html=buttonHTML('Настройки графики · '+qualityLabels[qualityMode],'graphics')+buttonHTML('Гардероб · '+jackets.length+' комплектов','wardrobe')+buttonHTML(job==='air'?'Частота 17 · продолжить':'01　Частота 17 · сюжет','episode')+buttonHTML('Фоторежим · пауза','photo')+buttonHTML(job==='free'?'24 ЧАСА · отметить магазин':'Магазин · доступен в свободном режиме','marketRoute',false,job!=='free')+'<p class="pc-help">WASD / стрелки — движение · Shift — бег · F — сесть / выйти · E — действие · G — заправка<br>Пробел — ручник или атака · L — захват мыши · ЛКМ / Q — атака · ПКМ — точный прицел / блок · X — блок / прицел · 1–4 или колесо — оружие · R / T — перезарядить<br>H — сигнал · B — смотреть назад · C — камера · M / Tab — карта · Esc — отпустить мышь / меню</p><p class="asset-state"></p>'+html+'<p><a style="color:#c6ddd9" href="./remastered/credits.html" target="_blank" rel="noopener">Модели и лицензии</a></p>';body.innerHTML=html;body.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>menuAction(b.dataset.action))
 }
 function menuAction(act){
  if(act==='wardrobe'){openPanel('wardrobe');root.querySelector('.sheet-body').scrollTop=0;return}
@@ -3106,25 +3107,54 @@ function inertialStep(c,dt){
  let a=c.a+(c.yaw||0)*dt;if(!carHit(c.x,c.z,a,c)){c.a=a;if(c===driving)c.travelAngle+=turn(c.travelAngle,c.a)*.55}
  c.kx*=Math.pow(.13,dt);c.kz*=Math.pow(.13,dt);c.yaw*=Math.pow(.09,dt);
 }
+// Transfer part of the closing velocity to the articulated body, once per contact.
+function vehiclePedImpact(c,p){
+ const [vx,vz]=velocity(c),speed=Math.hypot(vx,vz);
+ if(speed<.025||p.down||p.rag)return;
+ const m=carExt(c),dx=p.x-c.x,dz=p.z-c.z,cs=Math.cos(c.a),sn=Math.sin(c.a);
+ const side=dx*cs-dz*sn,edge=clamp((Math.abs(side)-m.w*.58)/(m.w*.42+.43),0,1);
+ const closing=clamp(speed-((p.velX||0)*vx+(p.velZ||0)*vz)/speed,speed*.45,speed+3);
+ const force=closing*(1-.59*edge),lift=clamp((force-3)*.32,0,6.6);
+ const lateral=(Math.sign(side)||1)*(.42+edge*Math.min(5,speed*.36)+Math.min(4,force*.17));
+ const forward=Math.min(19,force*.88);
+ const impulse={x:vx/speed*forward+cs*lateral,z:vz/speed*forward-sn*lateral,y:lift};
+ const amount=clamp(force*2.35+force*force*.138,1,100);
+ p.active=false;p.fist=null;p.counter=false;p.kneel=false;p.witness=null;p.cower=0;p.inspect=null;
+ p.fallA=Math.atan2(impulse.x,impulse.z);
+ knockDown(p,c,force,impulse);
+ if(p.police)officerHit(p,amount);else wound(p,amount,c,force);
+ p.down=Math.max(p.down||0,clamp(1.25+force*.19,1.3,5.5));
+ p.velX=p.velZ=0;
+ c.s*=1-(.035+.085*(1-edge))/mass(c);
+ if(c===driving){
+  if(!p.police)raiseWanted(1);
+  shake=Math.max(shake,Math.min(.46,force*.021))
+ }
+ sfx('thump',clamp(force*.064,.14,.95),c)
+}
 function moveCar(c,dt){
  const distance=c.s*dt,steps=Math.max(1,Math.ceil(Math.abs(distance)/.19)),sub=dt/steps;
  for(let i=0;i<steps;i++){
   const travel=c===driving&&Number.isFinite(c.travelAngle)?c.travelAngle:c.a,delta=c.s*sub,vx=Math.sin(travel)*delta,vz=Math.cos(travel)*delta,nx=c.x+vx,nz=c.z+vz;
   let hit=carHit(nx,nz,c.a,c);
   if(!driving&&!transition&&c!==driving&&nearCar(player.x,player.z,{x:nx,z:nz,a:c.a,model:c.model},.42)){if(Math.abs(c.s)>5.5)hurtPlayer(Math.round(Math.min(45,Math.abs(c.s)*2.1)));c.s*=.22;break}
-  let ped=peds.find(o=>inPath(o,c,{x:nx,z:nz,a:c.a,model:c.model}));
-  if(!ped&&typeof combatOfficers==='function')ped=combatOfficers().find(o=>inPath(o,c,{x:nx,z:nz,a:c.a,model:c.model}));
-  if(ped&&!hit){
-   if(Math.abs(c.s)>5.2){
-    const speed=Math.abs(c.s),a=c.a+(rnd()>.5?1:-1)*Math.PI*.35;
-    if(ped.police)officerHit(ped,speed*5.2);else wound(ped,speed*5.2,c,speed);
-    ped.down=Math.max(ped.down||0,4.8);ped.active=false;ped.fallA=a;ped.vx=Math.sin(a)*Math.min(5,speed*.3);ped.vz=Math.cos(a)*Math.min(5,speed*.3);
-    if(!ped.rag)knockDown(ped,c,speed);if(c===driving)raiseWanted(1);c.s*=.66;shake=.35;sfx('thump',.6,c);
-   }else{
-    // Pedestrians evade continuously in their AI update; a slow vehicle yields instead of teleporting them.
-    ped.fear=Math.max(ped.fear||0,1.8);ped.fearX=c.x;ped.fearZ=c.z;c.s=0;if(c===driving&&elapsed-(c.lastYield||-5)>2){message('Пропусти пешехода');c.lastYield=elapsed}break;
-   }
+  if(!hit){
+   const next={x:nx,z:nz,a:c.a,model:c.model};
+   for(const p of peds)if(inPath(p,c,next))vehiclePedImpact(c,p);
+   for(const patrol of cars)if(patrol.officer?.exitAge>=1&&inPath(patrol.officer,c,next))vehiclePedImpact(c,patrol.officer);
   }
+
+
+
+
+
+
+
+
+
+
+
+
   if(!hit){c.x=nx;c.z=nz;continue}
   if(hit.type==='prop'&&Math.abs(c.s)>({crate:2.5,bin:3.1,lamp:6.5,fence:4.7}[hit.target.type]||5.5)){
    smash(hit.target,c);damage(c,Math.min(6,Math.ceil(Math.abs(c.s)*.25)),zoneAt(c,hit.x,hit.z));c.s*=.76;shake=.45;
@@ -3450,26 +3480,161 @@ if(aimButton){
 }
 root.querySelector('.menu').onclick=()=>openPanel('jobs');root.querySelector('.close').onclick=closePanel;root.querySelector('.audio').onclick=toggleAudio;cameraHold(root.querySelector('.camera'));bindAction(root.querySelector('.honk'),horn);let mapOpen=false,waypoint=null;
 const navTools=root.querySelector('.nav-tools'),navHint=root.querySelector('.nav-hint');
+// Names, colour and 24-unit line art are shared by the map and its key.
+const atlasTypes={
+ garage:['Автосервис','#78e3b2','M15 4L12 8L16 12L20 9Q22 17 13 16L7 22L3 18L10 11Q8 3 15 4Z'],
+ fuel:['АЗС','#71cfff','M3 21H15M5 21V4H14V21M5 11H14M14 13Q18 12 18 17Q21 20 21 15V8L18 5'],
+ health:['Медпункт','#ff927f','M9 3H15V9H21V15H15V21H9V15H3V9H9Z'],
+ police:['Полиция','#a2b9ff','M12 3L21 6Q21 17 12 22Q3 17 3 6ZM9 12L11 14L16 9'],
+ food:['Продукты','#ffe498','M2 4H5L8 16H19L22 7H6M9 20H10M17 20H18'],
+ cafe:['Кафе','#ffc184','M3 8H17V13Q17 18 12 18H8Q3 18 3 13ZM17 9Q25 10 17 15M3 21H19M8 3V5M13 3V5'],
+ meds:['Аптека','#a5efcd','M5 12L12 5Q19 -1 22 9L12 20Q3 24 3 15ZM8 9L15 16'],
+ clothes:['Ателье','#ecb0ff','M8 4Q12 10 16 4L22 8L19 13L16 11V21H8V11L5 13L2 8Z'],
+ bread:['Пекарня','#f6cc82','M5 12C-2 5 7 3 12 3S26 5 19 12V20H5Z']
+};
+const atlas={x:0,z:0,zoom:1,scale:1,w:0,h:0,dirty:true,places:[],pins:[],filter:'',drag:null};
+function atlasPlaces(){
+ const list=[{...garage,type:'garage'},{...station,type:'fuel'},{...clinic,type:'health'},{...precinct,type:'police'},{x:18,z:14.25,type:'food',market:true,label:'Продукты 24 часа'}];
+ const kinds={'КОФЕ':'cafe','НОЧНОЕ КАФЕ':'cafe','ХЛЕБ':'bread','АПТЕКА':'meds','АТЕЛЬЕ':'clothes','ПРОДУКТЫ':'food','МАСТЕРСКАЯ':'garage'};
+ for(const s of worldSigns)if(kinds[s.label])list.push({type:kinds[s.label],label:s.label,x:s.x+s.nx*1.6,z:s.z+s.nz*1.6});
+ return list
+}
+function atlasZoom(f,x=atlas.w/2,y=atlas.h/2){
+ const z=clamp(atlas.zoom*f,1,30),k=(1-atlas.zoom/z)/atlas.scale;
+ atlas.x+=(x-atlas.w/2)*k;atlas.z+=(y-atlas.h/2)*k;atlas.zoom=z;atlas.dirty=true
+}
+function atlasKey(){
+ const bar=root.querySelector('.atlas-key');
+ bar.innerHTML='<button data-type="" aria-pressed="'+(!atlas.filter)+'">Все</button>'+Object.entries(atlasTypes).map(([id,[label,color,path]])=>
+ '<button data-type="'+id+'" aria-pressed="'+(atlas.filter===id)+'"><svg viewBox="0 0 24 24" stroke="'+color+'" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="'+path+'"/></svg>'+label+'</button>').join('');
+ bar.onclick=e=>{
+  const button=e.target.closest('button');if(!button)return;
+  atlas.filter=button.dataset.type===atlas.filter?'':button.dataset.type;
+  for(const b of bar.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.type===atlas.filter));
+  atlas.x=atlas.z=0;atlas.zoom=atlas.filter?Math.max(1,Math.min(atlas.w/370,atlas.h/330)/atlas.base):1;atlas.dirty=true
+ }
+}
+function drawAtlas(){
+ const rect=map.getBoundingClientRect(),w=rect.width,h=rect.height;
+ if(!w||!h||!atlas.dirty&&w===atlas.w&&h===atlas.h)return;
+ atlas.dirty=false;atlas.w=w;atlas.h=h;
+ const ratio=Math.min(2,devicePixelRatio||1,2048/Math.max(w,h));
+ const W=Math.round(w*ratio),H=Math.round(h*ratio);
+ if(map.width!==W||map.height!==H){map.width=W;map.height=H}
+ const base=atlas.base=Math.min(w/900,h/440),s=atlas.scale=base*atlas.zoom;
+ const bound=(v,d,total)=>{const lim=Math.max(0,total-d/(2*s));return clamp(v,-lim,lim)};
+ atlas.x=bound(atlas.x,w,450);atlas.z=bound(atlas.z,h,220);
+ const ox=w/2-atlas.x*s,oy=h/2-atlas.z*s;
+ m.setTransform(W/w,0,0,H/h,0,0);m.fillStyle='#132c39';m.fillRect(0,0,w,h);
+ m.save();m.translate(ox,oy);m.scale(s,s);
+ const line=(pts,loop)=>{m.beginPath();for(const [x,z] of pts)m.lineTo(x,z);if(loop)m.closePath()};
+ for(const poly of islandPolys){line(poly,true);m.fillStyle='#344d48';m.fill();m.strokeStyle='#5c8076';m.lineWidth=2/s;m.stroke()}
+ m.lineJoin='round';m.lineCap='round';
+ for(const [color,pad] of [['#233539',3],['#879797',0]]){
+  m.strokeStyle=color;
+  for(const [set,width,loop] of [[outerLoops,15,true],[links,15,false],[cityCurves,22,false]]){
+   m.lineWidth=width+pad;for(const pts of set){line(pts,loop);m.stroke()}
+  }
+  m.lineWidth=22+pad;for(const v of roads){line([[v,-151],[v,151]]);m.stroke();line([[-151,v],[151,v]]);m.stroke()}
+ }
+ m.fillStyle='#17282e';for(const b of buildings)m.fillRect(b.x-b.w/2,b.z-b.d/2,b.w,b.d);
+ const dest=job==='free'?waypoint:jobTarget();
+ if(dest){
+  const route=episode?airGuide(player,dest):guidancePath(player,dest,!driving);
+  m.lineWidth=4/s;m.strokeStyle='#ffcb59';line(route);m.stroke();
+  m.beginPath();m.arc(dest.x,dest.z,7/s,0,7);m.fillStyle='#ffcb59';m.fill()
+ }
+ if(episode?.beam){m.fillStyle='#ff594789';m.beginPath();m.arc(episode.beam.x,episode.beam.z,7,0,7);m.fill()}
+ m.restore();m.textAlign='center';m.textBaseline='middle';
+ m.font='bold 12px system-ui';m.fillStyle='#c2dfd8';
+ for(const [name,x,z] of [['ХОЛМЫ',-320,-202],['ЦЕНТР',0,-185],['ПОРТ',310,-125]])m.fillText(name,ox+x*s,oy+z*s);
+ const pins=atlas.pins=[],r=w<480||h<340?13:16;
+ for(const p of atlas.places){
+  if(atlas.filter&&atlas.filter!==p.type)continue;
+  const x=ox+s*p.x,y=oy+s*p.z;if(x<0||x>w||y<0||y>h)continue;
+  const group=pins.find(q=>Math.hypot(x-q.x,y-q.y)<2*r+3);
+  if(group)group.items.push(p);else pins.push({x,y,items:[p]})
+ }
+ for(const pin of pins){
+  const {x,y,items}=pin,p=items[0],[name,color,path]=atlasTypes[p.type];
+  m.save();m.translate(x,y);m.beginPath();m.arc(0,0,r,0,7);m.fillStyle='#0c191f';m.fill();m.strokeStyle=color;m.lineWidth=1.6;m.stroke();
+  m.save();m.scale(r/15,r/15);m.translate(-12,-12);m.lineWidth=2.3;m.lineCap='round';m.lineJoin='round';
+  if(typeof Path2D!=='undefined')m.stroke(new Path2D(path));else{m.fillStyle=color;m.fillText(name[0],12,12)}
+  m.restore();
+  if(items.length>1){
+   m.beginPath();m.arc(r,-r,8,0,7);m.fillStyle='#fff0c9';m.fill();m.fillStyle='#14212b';m.font='bold 11px system-ui';m.fillText(String(items.length),r,-r)
+  }
+  m.restore()
+ }
+ if(dest&&Number.isFinite(dest.x)){
+  m.beginPath();m.arc(ox+s*dest.x,oy+s*dest.z,r+4,0,7);m.lineWidth=3;m.strokeStyle='#ffcb59';m.stroke()
+ }
+ m.save();m.translate(ox+s*player.x,oy+s*player.z);m.rotate(-player.a);
+ m.beginPath();m.moveTo(0,11);m.lineTo(-8,-8);m.lineTo(0,-5);m.lineTo(8,-8);m.closePath();m.strokeStyle='#0b171c';m.lineWidth=4;m.stroke();m.fillStyle='#fff';m.fill();m.restore()
+}
 function showAtlas(open){
  unlockLook(); clearKeys();mapOpen=open;map.classList.toggle('big',open);root.classList.toggle('atlas',open);
  navTools.hidden=!open;navHint.hidden=!open;navHint.textContent=job==='free'?'Коснись карты, чтобы поставить метку':'Маршрут задания';
  root.querySelector('.nav-clear').hidden=!waypoint;
+ atlas.drag=null;atlas.moved=false;
+ if(open){
+  Object.assign(atlas,{x:0,z:0,zoom:1,filter:'',dirty:true,places:atlasPlaces()});
+  navHint.textContent=job==='free'?'Выбери место · цифра увеличивает карту':'Маршрут задания';
+  atlasKey();drawAtlas()
+ }else{map.width=map.height=328;lastRadar=-Infinity}
 }
 root.querySelector('.nav-close').onclick=()=>showAtlas(false);
 root.querySelector('.nav-clear').onclick=()=>{waypoint=null;showAtlas(false);message('Метка снята')};
+root.querySelector('.nav-plus').onclick=()=>atlasZoom(1.7);
+root.querySelector('.nav-minus').onclick=()=>atlasZoom(1/1.7);
+root.querySelector('.nav-fit').onclick=()=>Object.assign(atlas,{zoom:1,x:0,z:0,dirty:true});
+map.addEventListener('wheel',e=>{
+ if(!mapOpen)return;e.preventDefault();const r=map.getBoundingClientRect();atlasZoom(e.deltaY<0?1.35:1/1.35,e.clientX-r.left,e.clientY-r.top)
+},{passive:false});
+map.onpointerdown=e=>{
+ if(!mapOpen||!e.isPrimary)return;
+ map.setPointerCapture?.(e.pointerId);atlas.drag={id:e.pointerId,x:e.clientX,y:e.clientY,u:atlas.x,v:atlas.z};atlas.moved=false
+};
+map.onpointermove=e=>{
+ const d=atlas.drag;
+ if(!d&&mapOpen&&e.pointerType==='mouse'){
+  const r=map.getBoundingClientRect(),pin=atlas.pins.find(q=>Math.hypot(e.clientX-r.left-q.x,e.clientY-r.top-q.y)<18);
+  if(!pin)navHint.textContent=job==='free'?'Выбери место · цифра увеличивает карту':'Маршрут задания';
+  else{
+   const p=pin.items[0];
+   navHint.textContent=(p.label||atlasTypes[p.type][0])+(pin.items.length>1?' и ещё '+(pin.items.length-1)+' · приблизить':' · '+Math.round(Math.hypot(p.x-player.x,p.z-player.z))+' м')
+  }
+ }
+ if(!d||d.id!==e.pointerId)return;
+ const x=e.clientX-d.x,y=e.clientY-d.y;
+ if(Math.hypot(x,y)>5)atlas.moved=true;
+ if(atlas.moved){atlas.x=d.u-x/atlas.scale;atlas.z=d.v-y/atlas.scale;atlas.dirty=true}
+};
+map.onpointerup=map.onpointercancel=()=>{atlas.drag=null};
 map.onclick=e=>{
  if(!mapOpen){if(!panel&&!transition&&!arrestScene)showAtlas(true);return}
- if(job!=='free'){showAtlas(false);return}
- const rect=map.getBoundingClientRect(),x=((e.clientX-rect.left)/rect.width-.5)*164/.174,z=((e.clientY-rect.top)/rect.height-.5)*164/.174;
+ if(atlas.moved){atlas.moved=false;return}
+ drawAtlas();
+ const rect=map.getBoundingClientRect(),u=e.clientX-rect.left,v=e.clientY-rect.top;
+ const pin=atlas.pins.reduce((best,p)=>Math.hypot(p.x-u,p.y-v)<(best?Math.hypot(best.x-u,best.y-v):21)?p:best,null);
+ if(pin&&pin.items.length>1){
+  const n=pin.items.length;atlas.x=pin.items.reduce((a,p)=>a+p.x,0)/n;atlas.z=pin.items.reduce((a,p)=>a+p.z,0)/n;
+  const rx=Math.max(1,...pin.items.map(p=>Math.abs(p.x-atlas.x))),rz=Math.max(1,...pin.items.map(p=>Math.abs(p.z-atlas.z)));
+  const fit=Math.min((atlas.w/2-24)/rx,(atlas.h/2-24)/rz);
+  atlas.zoom=Math.min(30,Math.max(atlas.zoom*1.3,Math.min(fit,5.4)/atlas.base));atlas.dirty=true;return
+ }
+ const poi=pin?.items[0],name=poi&&(poi.label||atlasTypes[poi.type][0]);
+ if(job!=='free'){navHint.textContent=name||'Маршрут задания';return}
+ const x=poi?.x??(atlas.x+(u-atlas.w/2)/atlas.scale),z=poi?.z??(atlas.z+(v-atlas.h/2)/atlas.scale);
  let best=null,score=Infinity;
  for(let ring=0;ring<=32;ring+=2)for(let k=0;k<(ring?24:1);k++){
   const a=k*Math.PI/12,xx=x+ring*Math.cos(a),zz=z+ring*Math.sin(a);
   if(!isLand(xx,zz)||blocked(xx,zz,.65))continue;
-  const cost=ring+(isRoad(xx,zz)?0:driving?12:1);
+  const cost=ring+(poi||isRoad(xx,zz)?0:driving?12:1);
   if(cost<score){score=cost;best={x:xx,z:zz}}
  }
  if(!best){navHint.textContent='Выбери участок на суше';return}
- waypoint=best;showAtlas(false);message('Метка установлена',1.5)
+ waypoint=poi?{...best,market:!!poi.market,label:name}:best;showAtlas(false);message(name?'Маршрут · '+name:'Метка установлена',2)
 };
 const keyOwners=new Map(),touchSteer={id:null,value:0};
 function setAction(k,id,down){
@@ -3604,7 +3769,7 @@ function desktopDown(e){
   if(k==='Escape'&&!e.repeat){if(panel==='broadcast')radioAction(['dial','fork'].includes(screenMode)?'abort':'back');else closePanel()}
   return
  }
- if(mapOpen){if(k==='Escape'||k==='Tab'){e.preventDefault();if(!e.repeat)showAtlas(false)}return}
+ if(mapOpen){if(k==='Escape'||k==='Tab'||k==='KeyM'){e.preventDefault();if(!e.repeat)showAtlas(false)}return}
  if(!keyboard[k]&&!/^(Key[LBEFGRTQXHCMJ]|Digit[1-4]|Escape|Tab)$/.test(k))return;
  e.preventDefault();if(e.repeat)return;
  initAudio();
@@ -3627,8 +3792,8 @@ function desktopDown(e){
   case 'KeyH':horn();break;
   case 'KeyB':if(driving&&rearPointer===null){rearPointer=k;rearHeld=true}break;
   case 'KeyC':cycleCamera();break;
-  case 'Tab':showAtlas(true);break;
-  case 'Escape':case 'KeyM':openPanel('jobs');break
+  case 'Tab':case 'KeyM':showAtlas(true);break;
+  case 'Escape':openPanel('jobs');break
  }
 }
 function desktopUp(e){
@@ -4064,13 +4229,20 @@ function limb(out,p,A,B,r,col){
  f.push(Array.from({length:N},(_,i)=>N-1-i),Array.from({length:N},(_,i)=>N+i));for(let i=0;i<N;i++)f.push([i,(i+1)%N,(i+1)%N+N,i+N]);localMesh(out,p,verts,f,col,col==='#79614b'?15:14,true);
 }
 // Point-mass ragdoll. A fixed substep keeps limb constraints stable on slower phones.
-function knockDown(p,c,speed){
+function knockDown(p,c,speed,impulse=null){
  const a=c.a+(c.s<0?Math.PI:0),cs=Math.cos(a),sn=Math.sin(a);
  const sign=(p.x-c.x)*cs-(p.z-c.z)*sn>0?1:-1;
  const y=tyreHeight(p.x,p.z),points=[],links=[];
  const point=(u,h,r)=>{
   const x=p.x+u*cs,z=p.z-u*sn;
   const forward=Math.min(8,speed*.32)*(.64+h*.31),side=sign*(1.55+h*.76);
+  if(impulse){
+   // Feet lag the pelvis, shoulders tip and spin around the point of contact.
+   const k=.48+.60*h,tip=(h-.8)*.72;
+   const vx=impulse.x*k+sn*tip+cs*sign*tip,vz=impulse.z*k+cs*tip-sn*sign*tip;
+   const vy=impulse.y*(.86+.17*h)+u*.8;
+   points.push({x,y:y+h,z,r,px:x-vx/90,py:y+h-vy/90,pz:z-vz/90});return
+  }
   points.push({x,y:y+h,z,r,px:x-(sn*forward+cs*side)/90,py:y+h-(1.4+Math.min(3,speed*.10)+.47*u)/90,pz:z-(cs*forward-sn*side)/90})
  };
  point(0,.84,.16);point(0,1.31,.17);point(0,1.63,.18);
@@ -4081,7 +4253,7 @@ function knockDown(p,c,speed){
  for(const [a,b,stiff=1] of [[0,1],[1,2],[0,2,.56],[0,3],[3,4],[0,8],[8,9],[1,5],[1,10],[5,6],[6,7],[10,11],[11,12],[5,10],[0,5],[0,10],[3,8,.28],[4,9,.09],[0,4,.09],[0,9,.09],[5,7,.13],[10,12,.13]]){
   const A=points[a],B=points[b];links.push([A,B,Math.hypot(A.x-B.x,A.y-B.y,A.z-B.z),stiff])
  }
- p.rag={points,links,left:0};p.downAge=0;p.vx=p.vz=0;p.pose='down';
+ p.rag={points,links,left:0,launch:impulse};p.downAge=0;p.vx=p.vz=0;p.pose='down';
  for(const other of peds)if(other!==p&&!other.down&&Math.hypot(p.x-other.x,p.z-other.z)<11){
   other.fear=2.6;other.fearX=p.x;other.fearZ=p.z;other.navGoal=null
  }
@@ -4110,8 +4282,12 @@ function stepRag(p,dt){
      const u=dx*cs-dz*sn,v=dx*sn+dz*cs;
      const sx=w+q.r-Math.abs(u),sz=l+q.r-Math.abs(v);
      if(sx<=0||sz<=0)continue;
-     const top=tyreHeight(q.x,q.z)+(Math.abs(v)<l*.53?1.52:1.00)+q.r;
-     if(q.y>=top-.17){floor=Math.max(floor,top);continue}
+     const top=tyreHeight(q.x,q.z)+1+.52*smooth01((.84-Math.abs(v)/l)/.35)+q.r;
+     if(q.y>=top-.17){
+      // A contact correction must not inject a second launch velocity into Verlet.
+      if(q.y<top)q.py+=top-q.y;
+      floor=Math.max(floor,top);continue
+     }
      const push=Math.min(.085,Math.min(sx,sz)),du=sx<sz?Math.sign(u||1)*push:0,dv=sx>=sz?Math.sign(v||1)*push:0;
      const X=du*cs+dv*sn,Z=dv*cs-du*sn;
      if(!blocked(q.x+X,q.z+Z,q.r)){q.x+=X;q.z+=Z;q.px+=X;q.pz+=Z}
@@ -4122,6 +4298,10 @@ function stepRag(p,dt){
       r.fallHit=true;wound(p,Math.min(55,(-vy*90-4.68)*6),p,0)
      }q.y=floor;q.py=floor+Math.min(0,vy)*.12;q.px+=(q.x-q.px)*.26;q.pz+=(q.z-q.pz)*.26}
    }
+  }
+  if(r.launch){
+   const cap=(r.launch.y+1.35)/90;
+   for(const q of r.points)if(q.y-q.py>cap)q.py=q.y-cap
   }
   p.x=r.points[0].x;p.z=r.points[0].z
  }
@@ -5004,6 +5184,7 @@ function computeView(p){
 const dynamicTriangles=[],propGeometry=new WeakMap();
 let lastRadar=-Infinity,lastHUD=-Infinity,radarBig=false;
 function render(){
+ if(mapOpen){drawAtlas();return}
 bootStage('Камера');let p=player,{eye,target}=computeView(p);const phase=(clock-6)*Math.PI/12,sunDir=norm([-Math.cos(phase)*.72,Math.max(.09,Math.sin(phase)),.46]),dusk=clamp(1-Math.abs(Math.sin(phase))*2.2,0,1)*clamp(daylight*2.8,0,1);
 
 photoQuality=!!shot;const config=graphics(),[w,h]=frameSize(canvas.clientWidth,canvas.clientHeight,devicePixelRatio||1,shot?{pixels:1800000,ratio:2.5}:config,shot?1:qualityMode==='auto'?qualityScale:1);
@@ -5095,10 +5276,10 @@ const garageVisible=visible(garage,60),stationVisible=visible(station,60);
 if(garageVisible||stationVisible)for(let i=0;i<12;i++){let a=i*Math.PI/6;if(garageVisible)box(dyn,garage.x+Math.sin(a)*4,.25,garage.z+Math.cos(a)*4,1.6,.1,.25,'#63d6a0',a+Math.PI/2);if(stationVisible)box(dyn,station.x+Math.sin(a)*4,.25,station.z+Math.cos(a)*4,1.6,.1,.25,'#68c3f1',a+Math.PI/2)}
 drawAircraft(dyn);bootStage('Three.js / кадр');engine.draw(dyn);
 renderFX(eye,target);
-const nowUI=typeof performance!=='undefined'?performance.now():elapsed*1000,bigNow=!!map.classList?.contains?.('big');
+const nowUI=typeof performance!=='undefined'?performance.now():elapsed*1000,bigNow=false;
 if(nowUI-lastRadar>= (bigNow?75:125)||radarBig!==bigNow){lastRadar=nowUI;radarBig=bigNow;
 m.setTransform(2,0,0,2,0,0);m.clearRect(0,0,164,164);m.fillStyle='#294c59';m.fillRect(0,0,164,164);
-m.save();m.translate(82,82);const big=map.classList?.contains?.('big');m.scale(big?.174:.68,big?.174:.68);if(!big)m.translate(-p.x,-p.z);for(const poly of islandPolys){m.fillStyle='#485c52';m.beginPath();poly.forEach((v,i)=>i?m.lineTo(...v):m.moveTo(...v));m.closePath();m.fill()}for(const [pts,loop] of [...outerLoops.map(p=>[p,true]),...links.map(p=>[p,false])]){m.strokeStyle='#abb4ac';m.lineWidth=15;m.beginPath();pts.forEach((v,i)=>i?m.lineTo(...v):m.moveTo(...v));if(loop)m.closePath();m.stroke()}
+m.save();m.translate(82,82);const big=false;m.scale(.68,.68);m.translate(-p.x,-p.z);for(const poly of islandPolys){m.fillStyle='#485c52';m.beginPath();poly.forEach((v,i)=>i?m.lineTo(...v):m.moveTo(...v));m.closePath();m.fill()}for(const [pts,loop] of [...outerLoops.map(p=>[p,true]),...links.map(p=>[p,false])]){m.strokeStyle='#abb4ac';m.lineWidth=15;m.beginPath();pts.forEach((v,i)=>i?m.lineTo(...v):m.moveTo(...v));if(loop)m.closePath();m.stroke()}
 m.fillStyle='#abb4ac';for(let r of roads){m.fillRect(r-11,-151,22,302);m.fillRect(-151,r-11,302,22)}for(let pts of cityCurves){m.strokeStyle='#abb4ac';m.lineWidth=22;m.beginPath();pts.forEach((v,i)=>i?m.lineTo(...v):m.moveTo(...v));m.stroke()}
 m.fillStyle='#293b39';for(let b of buildings)m.fillRect(b.x-b.w/2,b.z-b.d/2,b.w,b.d);
 if((job!=='free'||customRoute)&&typeof m.stroke==='function'){
@@ -5108,7 +5289,7 @@ if(episode?.beam){m.fillStyle='#ff594789';m.beginPath();m.arc(episode.beam.x,epi
 for(let c of cars){m.fillStyle=c===driving?'#ffffff':c.siren?'#81f1ff':c.cop&&!c.control?(c.pursuit?'#f06f65':'#70a6ed'):c.racer?'#f78a5c':c.recovery?'#e7c56e':c.ai?'#bdaa7d':'#7b9ca1';m.beginPath();m.arc(c.x,c.z,3.3,0,7);m.fill()}
 if(wanted&&searching&&lastSeen){m.fillStyle='#f0bd5729';m.beginPath();m.arc(lastSeen.x,lastSeen.z,24,0,Math.PI*2);m.fill()}if(job!=='free'||customRoute){m.fillStyle=episode?'#5effed':customRoute?'#ffb254':'#edc56a';m.beginPath();m.arc(dest.x,dest.z,7,0,Math.PI*2);m.fill();}
 m.fillStyle='#70d9aa';m.beginPath();m.arc(garage.x,garage.z,6,0,Math.PI*2);m.fill();m.fillStyle='#69c7f5';m.beginPath();m.arc(station.x,station.z,6,0,Math.PI*2);m.fill();m.fillStyle='#83a5ff';m.beginPath();m.arc(precinct.x,precinct.z,5.5,0,Math.PI*2);m.fill();m.fillStyle='#e8817e';m.beginPath();m.arc(clinic.x,clinic.z,5.5,0,Math.PI*2);m.fill();for(let n of contacts){m.fillStyle='#73cde8';m.fillRect(n.x-2.6,n.z-2.6,5.2,5.2)}
-for(let o of peds){m.fillStyle='#cfb798';m.fillRect(o.x-1,o.z-1,2,2)}if(big){m.font='bold 20px system-ui';m.textAlign='center';m.fillStyle='#f2f2e7';m.fillText?.('ХОЛМЫ',-320,-180);m.fillText?.('ЦЕНТР',0,-180);m.fillText?.('ПОРТ',310,-120)}
+for(let o of peds){m.fillStyle='#cfb798';m.fillRect(o.x-1,o.z-1,2,2)}
 m.translate(p.x,p.z);m.rotate(-p.a);if(big)m.scale(3.2,3.2);m.strokeStyle='#12211f';m.lineWidth=big?8:3;m.fillStyle='#fcffef';m.beginPath();m.moveTo(0,8);m.lineTo(-5,-5);m.lineTo(5,-5);m.closePath();m.stroke();m.fill();m.restore();
 }
 if(nowUI-lastHUD>=80){lastHUD=nowUI;
