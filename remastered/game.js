@@ -1400,12 +1400,21 @@ function contextualActions(){const context={enter:false,repair:'',fuel:false};if
  if(driving){context.enter=Math.abs(driving.s)<=2.8;context.repair=Math.abs(driving.s)<2&&Math.hypot(player.x-garage.x,player.z-garage.z)<12?'service':'';context.fuel=Math.abs(driving.s)<2&&driving.fuel<99.9&&Math.hypot(player.x-station.x,player.z-station.z)<11}
  else if(atTill()){context.repair='market'}
  else{context.enter=!!nearVehicle();context.repair=Math.hypot(player.x-clinic.x,player.z-clinic.z)<6?'heal':getContact()||peds.some(o=>!o.down&&!o.eviction&&!o.police&&Math.hypot(o.x-player.x,o.z-player.z)<2.7)?'talk':''}
+ const shop=shopAtPlayer();
+ if(shop){context.repair='market';context.shop=shop}
  return context
 }
 function updateContextHUD(){
  const c=contextualActions(),group=root.querySelector('.actions'),enterButton=root.querySelector('.enter'),repairButton=root.querySelector('.repair');
  group?.setAttribute?.('data-driving',String(!!driving));enterButton.hidden=!c.enter;enterButton.disabled=!!driving&&Math.abs(driving.s)>2.8;enterButton.setAttribute?.('data-mode',driving?'exit':'enter');enterButton.setAttribute?.('aria-label',driving?'Выйти из автомобиля':'Сесть в автомобиль');
- repairButton.hidden=!c.repair;repairButton.setAttribute?.('data-mode',c.repair);repairButton.setAttribute?.('aria-label',c.repair==='market'?'Касса':c.repair==='talk'?'Поговорить':c.repair==='heal'?'Посетить медпункт':'Гараж');
+ repairButton.hidden=!c.repair;repairButton.setAttribute?.('data-mode',c.repair);repairButton.setAttribute?.('aria-label',c.shop?c.shop.label:c.repair==='market'?'Касса':c.repair==='talk'?'Поговорить':c.repair==='heal'?'Посетить медпункт':'Гараж');
+ repairButton.textContent=c.shop?(driving?'Ремонт':'Купить'):c.repair==='market'?'Касса':'Действие';
+ const prompt=root.querySelector('.store-prompt');
+ if(prompt){
+  const label=c.shop?.label||(c.repair==='service'?'АВТОСЕРВИС':c.repair==='market'?'КАССА':'');
+  prompt.hidden=!label||!!panel||mapOpen||!!shot;
+  if(label&&prompt.textContent!==label)prompt.textContent=label
+ }
  fuelButton.hidden=!c.fuel;fuelButton.setAttribute?.('aria-label','Заправить автомобиль');
  const ws=weaponSpec(),icon=root.querySelector('.weapon-selector'),count=root.querySelector('.weapon-ammo');
  if(icon){icon.disabled=weaponLocked();if(lastWeaponIcon!==ws.id){lastWeaponIcon=ws.id;icon.innerHTML='<svg viewBox="0 0 '+(ws.id==='fist'?'30 30':ws.id==='pistol'?'40 32':'64 32')+'" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="'+ws.mark+'"/></svg>';icon.setAttribute('aria-label','В руках: '+ws.label+'. Сменить оружие')}}
@@ -1431,6 +1440,8 @@ function updateContextHUD(){
 
 function interact(){
  if(atTill()){openPanel('market');return}
+ const venue=shopAtPlayer();
+ if(venue){openPanel('counter');return}
  if(driving){garagePanel();return}
  if(transition)return;
  const d=Math.hypot(player.x-clinic.x,player.z-clinic.z);
@@ -1455,11 +1466,12 @@ function drawPanel(){
   const hints={auto:'Подстраивается под нагрузку',eco:'До 30 FPS · меньше деталей',balanced:'До 60 FPS · средняя дальность',high:'До 60 FPS · максимум деталей'};
   html='<p>Текущее качество · '+qualityLabels[graphics().mode]+'</p>'+qualityModes.map(k=>buttonHTML((qualityMode===k?'✓ ':'')+qualityLabels[k]+' — '+hints[k],'quality:'+k,k===qualityMode)).join('')+buttonHTML('Вернуться в меню','backJobs')
  }
+ else if(panel==='counter'){const s=shopAtPlayer();title.textContent=(s?.label||'Лавка')+' · '+money+' ₽';html=counterPanel(s)+(s?.label==='НОЧНОЕ КАФЕ'&&getContact()?buttonHTML('Поговорить с Мишей','cafeTalk'):'')+buttonHTML('Закрыть','close')}
  else  if(panel==='market'){title.textContent='24 ЧАСА · '+money+' ₽';html=counter()}
  else if(panel==='contact'&&interactContact){title.textContent='КОНТАКТ';html+='<div class="npc-card"><strong>'+interactContact.name+'</strong>'+interactContact.text+'</div>'+buttonHTML('Взять задание','job:'+interactContact.role)+buttonHTML('Пока нет','close');}
  else if(panel==='garage'){
  title.textContent='ГАРАЖ · ₽ '+money;
- html+='<p>Выбери машину, купи новую или настрой характеристики. Ремонт в сервисе бесплатный.</p>'+buttonHTML('Починить автомобиль','repair',false,!driving||driving.hp===100);
+ html+='<p>'+serviceReport(driving)+'</p>'+buttonHTML('Полный ремонт · бесплатно','repair',false,!needsRepair(driving));
  html+='<h3>Автомобили</h3>';
  for(let k of Object.keys(models).filter(k=>k!=='police'&&k!=='ambulance')){
  const m=models[k],is=owned.includes(k);html+=buttonHTML(m.name+' · '+Math.round(m.max*3.6)+' км/ч'+(is?(selected===k?' · выбрана':' · в гараже'):' · '+m.price+' ₽'),'car:'+k,selected===k,is?false:money<m.price)
@@ -1469,7 +1481,7 @@ function drawPanel(){
  html+='<h3>Тюнинг · влияет на свои машины</h3>';for(let [k,label] of [['motor','Мотор'],['steer','Управление'],['armor','Защита кузова']]){let l=upgrades[k],cost=180+l*120;html+=buttonHTML(label+' · '+l+'/3'+(l<3?' · '+cost+' ₽':' · максимум'),'upgrade:'+k,false,l>=3||money<cost)}
  }else{
  title.textContent='РАЙОН 17 · Remastered';
- html+='<p>Двигайся по жёлтым меткам. Для такси нужно остановиться. Зелёная метка — гараж, голубая — АЗС. В парковке остановись ровно в разметке.</p><h3>Задания</h3>';
+ html+='<p>У витрин нажми «Купить» или E. Для ремонта остановись у мастерской. Для такси нужно остановиться. Зелёная метка — гараж, голубая — АЗС. В парковке остановись ровно в разметке.</p><h3>Задания</h3>';
  html+='<div class="career"><strong>Репутация '+reputation()+'</strong><span>Заказов выполнено: '+Object.values(career).reduce((a,b)=>a+b,0)+'</span></div>';
  html+=buttonHTML('Свободный режим','job:free',job==='free')+buttonHTML('Курьерская смена · 3 адреса · 450 ₽ + до 200 ₽ без повреждений','job:shift',job==='shift')+buttonHTML('Ограничитель 50 км/ч · '+(speedLimit?'вкл':'выкл'),'limiter',speedLimit)+buttonHTML('Три острова · 600 ₽','job:district',job==='district')+buttonHTML('Ночной курьер · 420 ₽ (машина + пешком)','job:night',job==='night')+buttonHTML('Уличная дуэль с соперником · до 520 ₽','job:duel',job==='duel')+buttonHTML('Перегон разбитой машины · 320 ₽','job:recovery',job==='recovery')+buttonHTML('Курьер · 150 ₽ за заказ','job:delivery',job==='delivery')+buttonHTML('Такси · 220 ₽ за поездку','job:taxi',job==='taxi')+buttonHTML('Чистый круг · до 450 ₽'+(bestLap?' · рекорд '+bestLap.toFixed(1)+' с':''),'job:clean',job==='clean')+buttonHTML('Уличная гонка · 350 ₽','job:race',job==='race')+buttonHTML('Парковка на точность · 180 ₽','job:parking',job==='parking');
  html+='<h3>Город</h3>'+buttonHTML('Эвакуация в гараж · 50 ₽','tow')+buttonHTML('Пополнить игровые патроны · 40 ₽','ammo',false,money<40)+buttonHTML('Сменить день / ночь','time')+buttonHTML(rain?'Выключить дождь':'Включить дождь','rain',rain)+buttonHTML(muted?'Включить все звуки':'Выключить звук','audio',!muted)+buttonHTML('Подать звуковой сигнал','horn')+buttonHTML('Камера: '+['обзор сзади','низкая','высокая','капот','за рулём'][cameraMode],'camera')+buttonHTML('Открыть стабильную V14','compat',!!fallback);
@@ -1493,6 +1505,8 @@ function menuAction(act){
  if(act==='marketRoute'&&job==='free'){
   waypoint={x:18,z:14.25,market:true};closePanel();message('24 ЧАСА · войди пешком под зелёную вывеску',4);return
  }
+ if(panel==='counter'&&act==='cafeTalk'&&shopAtPlayer()?.label==='НОЧНОЕ КАФЕ'&&getContact()){interactContact=getContact();openPanel('contact');return}
+ if(panel==='counter'&&act!=='close'){useCounter(act);return}
  if(panel==='market'&&act!=='close'){
   if(!atTill()){closePanel();return}
   if(act==='parcel'&&job==='free'){job='parcel';waypoint=null;jobStage=0;parcelTime=25;closePanel();message('Доставь пакет к стойке ночного кафе · бонус за 25 с',4);return}
@@ -1887,18 +1901,20 @@ function building(x,z,w,d,h,col){
   worldSigns.push({x:xx,y:2.23+foundationHeight-groundHeight(xx,atZ(side,.21)),z:atZ(side,.21),label:'ПОДЪЕЗД '+(i+1),nx:0,nz:side,w:1.5,font:.20});
  }
  if(commercial){
-  const names=['ХЛЕБ','ПРОДУКТЫ','АТЕЛЬЕ','ЦВЕТЫ','МАСТЕРСКАЯ','КОФЕ'];
+  const names=['ХЛЕБ','ПРОДУКТЫ','АТЕЛЬЕ','АПТЕКА','МАСТЕРСКАЯ','КОФЕ'];
   let shop=0;
   for(let xx=-w/2+4;xx<w/2-3;xx+=7.8,shop++){
    const cx=x+xx,side=front,awning=['#657b70','#916c57','#546774','#8e805e'][(idx+shop)%4];
+   const label=names[Math.floor(cityHash(cx,z,23)*names.length)];
+   const trimShop=label==='АПТЕКА'?'#338875':label==='МАСТЕРСКАЯ'?'#426177':awning;
    box(stat,cx,1.47,atZ(side,.06),5.45,2.45,.16,'#77796c');
-   box(stat,cx,1.46,atZ(side,.16),5.11,2.12,.08,'#36515b',0,4);
+   box(stat,cx,1.46,atZ(side,.16),5.11,2.12,.08,label==='МАСТЕРСКАЯ'?'#46525a':'#967854',0,label==='МАСТЕРСКАЯ'?4:12);
    for(let q of [-1,0,1])box(stat,cx+q*1.72,1.46,atZ(side,.21),.09,2.12,.08,frame);
    box(stat,cx,1.09,atZ(side,.24),.83,2.03,.10,'#495f63',0,4);
-   box(stat,cx,2.74,atZ(side,.40),5.65,.32,.72,awning);
-   box(stat,cx,3.13,atZ(side,.16),5.12,.47,.20,'#d3c7ac');
-   const label=names[Math.floor(cityHash(cx,z,23)*names.length)];
-   worldSigns.push({x:cx,y:3.13+foundationHeight-groundHeight(cx,atZ(side,.30)),z:atZ(side,.30),label,nx:0,nz:side,w:5.1,neon:false});
+   box(stat,cx,2.74,atZ(side,.40),5.65,.32,.72,trimShop);
+   box(stat,cx,3.13,atZ(side,.16),5.12,.47,.20,'#263738');
+
+   worldSigns.push({x:cx,y:3.13+foundationHeight-groundHeight(cx,atZ(side,.30)),z:atZ(side,.30),label,nx:0,nz:side,w:5.1,neon:true});
   }
  }
  foundationHeight=null;
@@ -2027,6 +2043,66 @@ const atTill=()=>inMarket()&&Math.abs(player.x-18)<1.9&&player.z>16.12&&player.z
 const jackets=[['Индиго · кепка','#496b92'],['Терракота · жилет','#b94d32'],['Хвоя · худи','#347266'],['Графит · шапка','#383947'],['Шафран · спорт','#d88d29'],['Слива · длинные волосы','#865168']];
 function jacket(){
  try{const id=localStorage.getItem('r17-coat');return jackets.find(j=>j[1]===id)?.[1]||jackets[0][1]}catch{return jackets[0][1]}
+}
+// Reuse existing signs as points of sale. Build a small lookup once after world creation.
+let counters=null,coffeeUntil=0;
+function nearbyCounter(p,vehicle=false,range=3.45){
+ counters??=worldSigns.filter(s=>['КОФЕ','НОЧНОЕ КАФЕ','ХЛЕБ','АПТЕКА','ПРОДУКТЫ','АТЕЛЬЕ','МАСТЕРСКАЯ'].includes(s.label));
+ let found=null,best=range*range;
+ for(const s of counters){
+  const workshop=s.label==='МАСТЕРСКАЯ';
+  if(vehicle&&!workshop)continue;
+  const dx=p.x-s.x,dz=p.z-s.z;
+  if(dz*s.nz<-.08||Math.abs(dx)>range)continue;
+  const d=dx*dx+dz*dz;
+  if(d<best){best=d;found=s}
+ }
+ return found
+}
+function shopAtPlayer(){
+ if(transition||atTill())return null;
+ return driving?Math.abs(driving.s)<1.2?nearbyCounter(driving,true,9):null:nearbyCounter(player)
+}
+function needsRepair(c){
+ return !!c&&(c.hp<100||c.front>0||c.side>0||c.rear>0||Object.keys(c.glass||{}).length>0||
+  Object.keys(c.flats||{}).length>0||Object.values(c.missingDoors||{}).some(Boolean)||Object.values(c.doors||{}).some(v=>v>0))
+}
+function serviceReport(c){
+ if(!c)return 'Подгони машину к мастерской и остановись в пределах 9 м.';
+ const tyres=Object.keys(c.flats||{}).length,panes=Object.keys(c.glass||{}).length;
+ return 'Состояние '+Math.round(c.hp)+'% · Проколов '+tyres+' · Разбитых стёкол '+panes
+}
+function shopStock(label){
+ switch(label){
+  case 'ХЛЕБ':return [['Булочка',10,15],['Пирог',20,32]];
+  case 'АПТЕКА':return [['Перевязка',20,30],['Аптечка',55,100]];
+  case 'ПРОДУКТЫ':return [['Яблоко',5,8],['Сэндвич',25,38]];
+  default:return [['Кофе · быстрый бег 45 сек',15,0],['Горячий обед',35,55]]
+ }
+}
+function counterPanel(s){
+ if(!s)return '';
+ if(s.label==='МАСТЕРСКАЯ')return '<p>'+serviceReport(driving)+'</p>'+buttonHTML('Полный ремонт · бесплатно','fixHere',false,!needsRepair(driving));
+ if(s.label==='АТЕЛЬЕ')return jackets.map(([name,color])=>buttonHTML(name,'fit:'+color,player.col===color)).join('');
+ return shopStock(s.label).map(([name,cost,heal],i)=>buttonHTML(name+(heal?' · +'+heal+' HP':'')+' · '+cost+' ₽','purchase:'+i,false,money<cost||(heal?playerHP>=100:elapsed<coffeeUntil))).join('')
+}
+function useCounter(act){
+ const s=shopAtPlayer();if(!s){closePanel();return}
+ if(s.label==='МАСТЕРСКАЯ'){
+  if(act==='fixHere'&&needsRepair(driving)){closePanel();repair()}return
+ }
+ if(s.label==='АТЕЛЬЕ'){
+  const item=jackets.find(j=>'fit:'+j[1]===act);if(!item)return;
+  player.col=item[1];try{localStorage.setItem('r17-coat',player.col)}catch{}
+  drawPanel();return
+ }
+ const item=shopStock(s.label).find((_,i)=>act==='purchase:'+i);
+ if(!item)return;
+ const [name,cost,heal]=item;
+ if(money<cost||(heal?playerHP>=100:elapsed<coffeeUntil))return;
+ if(heal)playerHP=Math.min(100,playerHP+heal);
+ else{coffeeUntil=elapsed+45;stamina=100;sprintLock=false}
+ setMoney(money-cost);closePanel();sfx('select');message(name+' · −'+cost+' ₽',2)
 }
 function counter(){
  return (job==='free'?buttonHTML('Заказ в ночное кафе · 120 ₽ + 60 ₽ за 25 с','parcel'):'')+'<p>Перекус и смена одежды</p>'+buttonHTML('Сэндвич · +35 здоровья · 30 ₽','sandwich',false,money<30||playerHP>=100)
@@ -2759,6 +2835,16 @@ function updatePedestrian(p,dt){
  if(p.role&&!p.fear){p.active=false;return}
  if(p.talk>0){p.talk=Math.max(0,p.talk-dt);p.active=false;return}
  if(!p.path){attachSidewalk(p);return}
+ // Window shopping runs only for nearby, unoccupied walkers at spaced intervals.
+ if(!urgent&&!p.navGoal&&!p.crossing&&elapsed>=(p.browseAt||0)){
+  p.browseAt=elapsed+1.6;
+  if((p.x-player.x)**2+(p.z-player.z)**2<32**2&&!isRoad(p.x,p.z)){
+   const shop=nearbyCounter(p,false,5.5);
+   if(shop&&cityHash(p.x,p.z,Math.floor(elapsed))<.42){
+    p.a=Math.atan2(shop.x-p.x,shop.z-p.z);p.talk=1.6+(p.look||0)*.32;p.active=false;p.browseAt=elapsed+22;return
+   }
+  }
+ }
  // Recover off-path actors after a dodge, but never let a normal route attach by walking across unmarked lanes.
  if(p.navGoal){const d=Math.hypot(p.x-p.navGoal.x,p.z-p.navGoal.z);if(d<.15){p.navGoal=null;p.stuck=0}
  else{const ok=walkPed(p,p.navGoal,dt,p.v,isRoad(p.x,p.z)&&!crossingInfo(p.x,p.z));p.stuck=ok?Math.max(0,(p.stuck||0)-dt):(p.stuck||0)+dt;if(p.stuck>2.6)attachSidewalk(p,p.path);return}}
@@ -2771,7 +2857,7 @@ function updatePedestrian(p,dt){
 function reset(){
  episode=null;sight=null;alarmAt=hitUntil=0;
 courier=null;speedLimit=false;
-keys={};root.querySelectorAll('.active').forEach(b=>b.classList.remove('active'));makeProps();cars=[];debris=[];broken=0;elapsed=0;money=savedMoney;deliveries=0;missionIndex=0;shake=0;transition=null;arrestScene=null;arrestLock=0;respawnPending=false;playerHP=100;stamina=100;hurtCool=0;sprintLock=false;searching=false;lastSeen=null;lostSight=0;recoveryCar=null;rival=null;rivalStage=0;rivalDone=false;rivalNav=[];rivalNavIndex=0;duelTime=0;duelFinished=false;interactContact=null;parkingHold=0;lowFuelWarn=0;previousSkid=null;skidMarks=[];skidTicker=0;cameraState=null;cameraOrbit=0;walkYaw=null;lastView=null;wanted=0;heat=0;escape=0;arrest=0;policeSpawn=0;job='free';jobStage=0;raceTime=0;initWeaponInventory();aimPitch=0;spawnPeds();closePanel();controls();
+ coffeeUntil=0;keys={};root.querySelectorAll('.active').forEach(b=>b.classList.remove('active'));makeProps();cars=[];debris=[];broken=0;elapsed=0;money=savedMoney;deliveries=0;missionIndex=0;shake=0;transition=null;arrestScene=null;arrestLock=0;respawnPending=false;playerHP=100;stamina=100;hurtCool=0;sprintLock=false;searching=false;lastSeen=null;lostSight=0;recoveryCar=null;rival=null;rivalStage=0;rivalDone=false;rivalNav=[];rivalNavIndex=0;duelTime=0;duelFinished=false;interactContact=null;parkingHold=0;lowFuelWarn=0;previousSkid=null;skidMarks=[];skidTicker=0;cameraState=null;cameraOrbit=0;walkYaw=null;lastView=null;wanted=0;heat=0;escape=0;arrest=0;policeSpawn=0;job='free';jobStage=0;raceTime=0;initWeaponInventory();aimPitch=0;spawnPeds();closePanel();controls();
 player={x:-48,z:-73,a:0,s:0,col:jacket()};
 driving=carAt(player.x,player.z,0);
 driving.model=selected;driving.col=paintPrefs[selected]||models[selected].col;driving.owned=true;driving.control='player';driving.ignition=true;cars.push(driving);
@@ -3083,10 +3169,10 @@ function drivePlayer(c,dt,onRoad){
 }
 function repair(){
  if(!driving){message('Сначала сядь в машину');return}
- if(Math.hypot(player.x-garage.x,player.z-garage.z)>12){message('Сервис — зелёная метка на карте');return}
+ if(Math.hypot(player.x-garage.x,player.z-garage.z)>12&&shopAtPlayer()?.label!=='МАСТЕРСКАЯ'){message('Сервис — зелёная метка на карте');return}
  if(Math.abs(driving.s)>2){message('Остановись в зоне сервиса');return}
- if(!Object.keys(driving.glass||{}).length&&!Object.keys(driving.flats||{}).length&&driving.hp===100&&!Object.values(driving.missingDoors||{}).some(Boolean)){message('Машина уже исправна');return}
- clearCabinDamage(driving);driving.hp=100;driving.front=driving.rear=driving.side=0;driving.doors={'-1':0,'1':0};driving.missingDoors={};sfx('repair');message('Машина восстановлена!',3);
+ if(!needsRepair(driving)){message('Машина уже исправна');return}
+ clearCabinDamage(driving);driving.hp=100;driving.front=driving.rear=driving.side=0;driving.doors={'-1':0,'1':0};driving.missingDoors={};driving.ignition=driving.fuel>0;driving.recover=0;sfx('repair');message('Машина восстановлена!',3);
 }
 
 function exitSpot(c,preferred=1){
@@ -3441,7 +3527,7 @@ function desktopDown(e){
  if(k.startsWith('Digit'))selectWeapon(Number(k[5])-1);
  switch(k){
   case 'KeyL':if(mouseLocked())unlockLook();else captureLook();break;
-  case 'KeyE':if(!driving&&nearVehicle()&&!atTill()&&!getContact()&&Math.hypot(player.x-clinic.x,player.z-clinic.z)>=6)enter();else interact();break;
+  case 'KeyE':if(!driving&&!shopAtPlayer()&&nearVehicle()&&!atTill()&&!getContact()&&Math.hypot(player.x-clinic.x,player.z-clinic.z)>=6)enter();else interact();break;
   case 'KeyF':if(driving||nearVehicle())enter();else interact();break;
   case 'KeyG':refuel();break;
   case 'KeyR':if(equipped)reloadWeapon();else toggleWeapon();break;
@@ -3619,12 +3705,38 @@ function drawFarCar(out,c,ranges){
  for(let sign of [-1,1]){local(out,c,sign*.84,.93,2.40,.64,.20,.10,'#e5e0cb');local(out,c,sign*1.14,.73,0,.05,.05,2.40,'#8e9ba1')}local(out,c,0,.64,2.44,1.65,.18,.10,'#353e44');if(c.cop)local(out,c,0,2.12,-.25,1.5,.20,.37,c.pursuit?(Math.sin(elapsed*18)>0?'#ec5a57':'#7ecfff'):'#506171')
 }
 function wheelRadius(c){return c.model==='compact'?.35:c.model==='sport'?.385:.39}
+// Cache one local mesh per wheel style. Only the spokes rotate inside the tyre.
+const wheelCache=new Map();
 function wheel(out,c,x,z){
- const m=profile(c),flat=c.flats?.[(x>0?'L':'R')+(z>0?'F':'B')],radius=wheelRadius(c)*(flat?.83:1);x*=m.w;z*=m.l;let cs=Math.cos(c.a),sn=Math.sin(c.a),wx=c.x+x*cs+z*sn,wz=c.z-x*sn+z*cs;
- const a=c.a+(z>0?(c.steer||0):0),ax=Math.cos(a),az=-Math.sin(a),fx=Math.sin(a),fz=Math.cos(a),side=Math.sign(x),spin=c.spin||0,width=.34*m.w/.78;
- ringsMesh(out,wx,radius,wz,width,radius*2,radius*2,'#191f24',a,[[-1,.81],[-.76,.94],[-.35,1],[.35,1],[.76,.94],[1,.81]],graphics().mode==='eco'?10:graphics().mode==='balanced'?14:20,'x');
+ const m=profile(c),side=Math.sign(x),flat=!!c.flats?.[(side>0?'L':'R')+(z>0?'F':'B')];
+ const tier=graphics().mode,detail=tier==='eco'&&c!==driving?'traffic':tier;
+ const key=c.model+':'+side+':'+detail+':'+flat;
+ let part=wheelCache.get(key);
+ if(!part){
+  const vertices=[],radius=wheelRadius(c)*(flat?.83:1);
+  const old=foundationHeight;let split;
+  try{foundationHeight=0;split=buildWheel(vertices,c,side,radius,detail)}finally{foundationHeight=old}
+  part={data:new Float32Array(vertices),radius,split:split??vertices.length};wheelCache.set(key,part)
+ }
+ const ca=Math.cos(c.a),sa=Math.sin(c.a),a=c.a+(z>0?(c.steer||0):0),ax=Math.cos(a),az=Math.sin(a);
+ const wx=c.x+x*m.w*ca+z*m.l*sa,wz=c.z-x*m.w*sa+z*m.l*ca;
+ const {data,radius,split}=part,cp=Math.cos(c.spin||0),sp=Math.sin(c.spin||0);
+ for(let i=0;i<data.length;i+=12){
+  let y=data[i+1],v=data[i+2],ny=data[i+8],nz=data[i+9];
+  if(i>=split){
+   const h=y-radius;y=radius+cp*h-sp*v;v=sp*h+cp*v;
+   const tmp=ny;ny=cp*tmp-sp*nz;nz=sp*tmp+cp*nz
+  }
+  out.push(wx+ax*data[i]+az*v,y,wz-az*data[i]+ax*v,data[i+3],data[i+4],data[i+5],data[i+6],
+   ax*data[i+7]+az*nz,ny,-az*data[i+7]+ax*nz,data[i+10],data[i+11])
+ }
+}
+function buildWheel(out,c,side,radius,detail){
+ const m=profile(c),wx=0,wz=0,a=0,ax=1,az=0,spin=0,width=.34*m.w/.78;
+
+ ringsMesh(out,wx,radius,wz,width,radius*2,radius*2,'#191f24',a,detail==='high'?[[-1,.81],[-.76,.94],[-.35,1],[.35,1],[.76,.94],[1,.81]]:[[-1,.82],[-.57,1],[.57,1],[1,.82]],graphics().mode==='eco'?10:graphics().mode==='balanced'?14:20,'x');
  const hx=wx+side*ax*(width*.52),hz=wz+side*az*(width*.52),rim=wheelRadius(c)*1.33;
- if(graphics().mode==='eco'&&c!==driving){
+ if(detail==='traffic'){
   ringsMesh(out,hx,radius,hz,.045,rim,rim,'#9b9e9c',a,[[-1,1],[1,.94]],8,'x');
   ringsMesh(out,hx+side*ax*.025,radius,hz+side*az*.025,.026,rim*.68,rim*.68,'#303a3e',a,[[-1,1],[1,1]],8,'x');return
  }
@@ -3632,6 +3744,7 @@ function wheel(out,c,x,z){
  ringsMesh(out,hx+side*ax*.025,radius,hz+side*az*.025,.026,rim*.79,rim*.79,'#303a3e',a,[[-1,1],[1,1]],16,'x');
  ringsMesh(out,hx+side*ax*.035,radius,hz+side*az*.035,.05,rim*.32,rim*.32,'#7c8585',a,[[-1,1],[1,1]],10,'x');
  const spokes=({compact:6,sedan:8,wagon:5,sport:10,police:7})[c.model]||5;
+ const split=out.length;
  const hub={x:hx+side*ax*.043,z:hz+side*az*.043,a},v=[],f=[];
  for(let i=0;i<spokes;i++){
   const t=spin+i*Math.PI*2/spokes,j=v.length;
@@ -3641,6 +3754,7 @@ function wheel(out,c,x,z){
   f.push([j,j+1,j+2,j+3])
  }
  localMesh(out,hub,v,f,c.cop?'#77828a':c.model==='sport'?'#abb0b3':'#cad0ce',8);
+ return split
 }
 function drawDoor(out,c,s,body){
  const m=profile(c),hingeX=s*1.35*m.w,hingeZ=.75*m.l,cs=Math.cos(c.a),sn=Math.sin(c.a),hx=c.x+hingeX*cs+hingeZ*sn,hz=c.z-hingeX*sn+hingeZ*cs;
@@ -3966,6 +4080,7 @@ if(player.stagger>0){
  player.stagger=Math.max(0,player.stagger-dt);heading=player.shove;speed=player.stagger*11;
  player.walkSpeed=speed;player.pose=player.stagger?'stumble':null
 }
+ if(elapsed<coffeeUntil&&speed>3.85&&!aiming&&!inMarket()&&!player.stagger)speed*=1.13;
 if(player.fist||player.guard)speed*=.32;
 if(speed>0&&!player.fist){player.moveHeading=heading;player.a+=turn(player.a,heading)*(1-Math.exp(-dt*12))}
 if(aiming&&equipped){player.a+=turn(player.a,walkYaw??player.a)*Math.min(1,dt*15);speed*=.66}
@@ -4800,7 +4915,8 @@ if((job==='parcel'||job==='night'&&jobStage>=2)&&!driving&&!transition&&(!inMark
  local(dyn,p,0,1.15,-.39,.31,.06,.025,'#f4cc7c');
 }
 
-for(let i=0;i<12;i++){let a=i*Math.PI/6;box(dyn,garage.x+Math.sin(a)*4,.25,garage.z+Math.cos(a)*4,1.6,.1,.25,'#63d6a0',a+Math.PI/2);box(dyn,station.x+Math.sin(a)*4,.25,station.z+Math.cos(a)*4,1.6,.1,.25,'#68c3f1',a+Math.PI/2)}
+const garageVisible=visible(garage,60),stationVisible=visible(station,60);
+if(garageVisible||stationVisible)for(let i=0;i<12;i++){let a=i*Math.PI/6;if(garageVisible)box(dyn,garage.x+Math.sin(a)*4,.25,garage.z+Math.cos(a)*4,1.6,.1,.25,'#63d6a0',a+Math.PI/2);if(stationVisible)box(dyn,station.x+Math.sin(a)*4,.25,station.z+Math.cos(a)*4,1.6,.1,.25,'#68c3f1',a+Math.PI/2)}
 drawAircraft(dyn);bootStage('Three.js / кадр');engine.draw(dyn);
 renderFX(eye,target);
 const nowUI=typeof performance!=='undefined'?performance.now():elapsed*1000,bigNow=!!map.classList?.contains?.('big');
@@ -4828,7 +4944,7 @@ root.querySelector('.status').textContent=driving?profile(driving).name+': '+hp+
 root.querySelector('.money').textContent='₽ '+money;const fuel=driving?Math.round(driving.fuel??100):0;root.querySelector('.fuel-label').textContent=driving?fuel+'%':'—';root.querySelector('.fuelbar i').style.width=fuel+'%';root.querySelector('.fuelbar i').style.background=fuel<12?'#ed9571':'#79b9e8';root.querySelector('.refuel').setAttribute?.('data-mode',driving?'fuel':equipped?'armed':'weapon');root.querySelector('.refuel').textContent=driving?(Math.hypot(p.x-station.x,p.z-station.z)<11?'Заправить':'АЗС'):(equipped?'Убрать · '+ammo:'Оружие');const reticle=root.querySelector('.reticle');if(reticle)reticle.hidden=!(equipped&&aiming&&!driving&&!transition);
 const bearing=turn(!driving&&walkYaw!==null?(cameraState?.a??walkYaw):p.a,Math.atan2(dest.x-p.x,dest.z-p.z)),nav=Math.abs(bearing)>2.35?'↓':bearing>.36?'←':bearing<-.36?'→':'↑';
 radioHUD();root.querySelector('.mission').hidden=!!episode||job==='free'&&!customRoute;root.querySelector('.mission').textContent=customRoute?nav+'  '+Math.round(Math.hypot(p.x-dest.x,p.z-dest.z))+' м':job==='free'?'':nav+' '+jobLabel()+' · '+Math.round(Math.hypot(p.x-dest.x,p.z-dest.z))+' м'+(job==='race'&&jobStage?' · '+Math.ceil(raceTime)+' с':job==='duel'&&jobStage?' · '+Math.ceil(duelTime)+' с':'');
-updateContextHUD();root.querySelector('.repair').textContent=atTill()?'Касса':!driving?(Math.hypot(p.x-clinic.x,p.z-clinic.z)<6?'Лечение':getContact()?'Разговор':'Действие'):Math.hypot(p.x-garage.x,p.z-garage.z)<12?'В гараж':'Гараж';root.querySelector('.life-text').textContent=Math.round(playerHP);root.querySelector('.lifebar i').style.width=playerHP+'%';root.querySelector('.clock').textContent=fmtClock()+(rain?' · 🌧':'');root.querySelector('.wanted').hidden=!wanted;root.querySelector('.wanted').textContent='★'.repeat(wanted);root.querySelector('.wanted').classList.toggle('searching',searching);
+updateContextHUD();root.querySelector('.life-text').textContent=Math.round(playerHP);root.querySelector('.lifebar i').style.width=playerHP+'%';root.querySelector('.clock').textContent=fmtClock()+(rain?' · 🌧':'');root.querySelector('.wanted').hidden=!wanted;root.querySelector('.wanted').textContent='★'.repeat(wanted);root.querySelector('.wanted').classList.toggle('searching',searching);
 const perf=root.querySelector('.perf-fps');if(perf)perf.textContent=Math.round(renderStats.fps)+' FPS · '+qualityLabels[graphics().mode];
 }
 }

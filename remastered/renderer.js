@@ -832,11 +832,26 @@ export function createDistrict(canvas){
  const loader=new GLTFLoader(),textures=new T.TextureLoader(),fleet=new Map(),people=[];
  const fabric=weave(),storefront=shopInterior(scene,fabric);
  let world,count=0,loaded=false,maps=0,width=0,height=0;
+ // Put every imported wheel into a common vehicle-space frame. Preserve
+ // nested import rotations, mirrored meshes and off-centre origins exactly.
+ function mountWheel(group,node){
+  const bounds=new T.Box3().setFromObject(node,true);
+  const hub=bounds.getCenter(new T.Vector3()),radius=(bounds.max.y-bounds.min.y)*.5;
+  // A protruding rim must not move the steering centre outboard.
+  const axle=node.getWorldPosition(new T.Vector3());
+  if(Math.abs(axle.x-hub.x)<radius*.24)hub.x=axle.x;
+  const pivot=new T.Group();
+  pivot.position.copy(hub);group.worldToLocal(pivot.position);
+  group.add(pivot);pivot.updateWorldMatrix(true,false);
+  const rest=new T.Matrix4().copy(pivot.matrixWorld).invert().multiply(node.matrixWorld);
+  pivot.add(node);node.matrixAutoUpdate=false;node.matrix.copy(rest);node.matrixWorldNeedsUpdate=true;
+  return [pivot,pivot.position.clone(),hub,radius,new T.Vector3()]
+ }
  function install(name,gltf){
   const concept=name==='CarConcept',model=gltf.scene,group=concept?fit(model,'z',4.72):model;
   const wheels=[],doors=[],panes=[],paint=new Set();
   model.traverse(o=>{
-   if(/^Wheel(Front|Rear)[LR]$/.test(o.name))wheels.push([o,o.quaternion.clone(),o.name.includes('Front')]);
+   if(/^Wheel(Front|Rear)[LR]$/.test(o.name))wheels.push([o,null,o.name.includes('Front')]);
    if(/^BodyDoor[LR]Color1$/.test(o.name))doors.push([o,o.quaternion.clone(),o.name.includes('DoorL')?1:-1]);
    if(!o.isMesh)return;
    o.castShadow=o.receiveShadow=true;
@@ -853,10 +868,11 @@ export function createDistrict(canvas){
   // Measure the loaded model, including its import scale and axis conversion.
   let track=0,baseLength=0,center=0,rest=0;
   for(const entry of wheels){
-   const [node,,front]=entry,hub=node.getWorldPosition(new T.Vector3());
-   const bottom=new T.Box3().setFromObject(node).min.y;
-   entry.push(node.position.clone(),hub,hub.y-bottom,new T.Vector3());
-   track+=Math.abs(hub.x)/4;baseLength+=hub.z*(front?1:-1)/4;center+=hub.z/4;rest+=bottom/4;
+   const [node,,front]=entry,[pivot,origin,hub,radius,point]=mountWheel(group,node);
+   entry[0]=pivot;entry.push(origin,hub,radius,point);
+
+
+   track+=Math.abs(hub.x)/4;baseLength+=hub.z*(front?1:-1)/4;center+=hub.z/4;rest+=(hub.y-radius)/4;
   }
   const layout=wheels.length===4&&track>.2&&baseLength>.3?{track,baseLength,center,rest}:null;
   const sign=new T.Mesh(new T.BoxGeometry(.8,.21,.33),new T.MeshStandardMaterial({color:0xe9a343}));
@@ -898,6 +914,7 @@ export function createDistrict(canvas){
   if(el)el.textContent='Three.js · GLB '+fleet.size+'/3 · текстуры '+maps+'/8 · жители ✓'
  }
  const xAxis=new T.Vector3(1,0,0),yAxis=new T.Vector3(0,1,0),zAxis=new T.Vector3(0,0,1),q=new T.Quaternion();
+ const roadFrame=new T.Quaternion(),roadEuler=new T.Euler(),relativeRoad=new T.Quaternion();
  const cabinFrames=new WeakMap();
  function vehicle(c){
   cabinFrames.delete(c);
@@ -912,7 +929,9 @@ export function createDistrict(canvas){
   const pose=layout?world.chassis(c,layout.track,layout.baseLength,layout.center):world.chassis(c);
   group.position.set(c.x,pose.y-(layout?.rest||0),c.z);
   group.rotation.set(pose.pitch,c.a,pose.roll,'YXZ');
-  group.updateMatrixWorld(true);
+  group.updateMatrix();
+  roadFrame.setFromEuler(roadEuler.set(pose.roadPitch,c.a,pose.roadRoll,'YXZ'));
+  relativeRoad.copy(group.quaternion).invert().multiply(roadFrame);
   // Damage affects finish, never the choice of body or texture.
   dentBody(car,c);
   const wear=clamp(1-c.hp/100,0,1);
@@ -921,15 +940,19 @@ export function createDistrict(canvas){
    m.roughness=T.MathUtils.lerp(m.userData.originalRoughness,.86,wear);
    m.color.set(c.col).multiplyScalar(1-.38*wear);
   }
-  for(const [o,base,front,origin,hub,radius,point] of wheels){
+  for(const [o,,front,origin,hub,radius,point] of wheels){
    o.position.copy(origin);
    if(layout){
-    point.copy(origin).applyMatrix4(o.parent.matrixWorld);
+    point.copy(hub);point.y=0;point.applyQuaternion(roadFrame);
+    point.x+=c.x;point.z+=c.z;
     point.y=world.tyreHeight(point.x,point.z)+radius*Math.hypot(1,pose.along,pose.across);
-    o.position.copy(o.parent.worldToLocal(point));
+    point.sub(group.position).applyQuaternion(q.copy(group.quaternion).invert());
+    o.position.copy(point).divide(group.scale);
    }
-   o.quaternion.copy(base).premultiply(q.setFromAxisAngle(xAxis,c.spin||0));
-   if(front)o.quaternion.premultiply(q.setFromAxisAngle(concept?zAxis:yAxis,c.steer||0))
+   o.quaternion.copy(relativeRoad);
+   if(front)o.quaternion.multiply(q.setFromAxisAngle(yAxis,c.steer||0));
+   o.quaternion.multiply(q.setFromAxisAngle(xAxis,c.spin||0))
+
   }
   for(const [o,base,side] of doors){o.visible=!c.missingDoors?.[side];o.quaternion.copy(base).premultiply(q.setFromAxisAngle(zAxis,-side*(c.doorSide===side?c.door||0:0)));}
   cabinFrames.set(c,pose);
