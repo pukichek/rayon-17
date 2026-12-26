@@ -90,7 +90,7 @@ function mesh(out,x,y,z,w,h,d,col,a,verts,meshFaces,matOverride=null,smooth=fals
  for(const face of meshFaces){
   const A=world[face[0]],B=world[face[1]],C=world[face[2]],f=face.map(i=>world[i]),mid=f.reduce((a,v)=>a.map((n,k)=>n+v[k]/f.length),[0,0,0]);
   let n=norm(cross(B.map((v,k)=>v-A[k]),C.map((v,k)=>v-A[k])));
-  if(dot(n,mid.map((v,k)=>v-[x,y,z][k]))<0)n=n.map(v=>-v);
+  if((meshFaces.length>1||material!==18)&&dot(n,mid.map((v,k)=>v-[x,y,z][k]))<0)n=n.map(v=>-v);
   const shade=.72+Math.max(0,dot(n,light))*.33;
   data.push({face,normal:n,mid,shade});if(smooth)for(let idx of face)for(let k=0;k<3;k++)sums[idx][k]+=n[k];
  }
@@ -3735,17 +3735,18 @@ function bodyShell(out,c,body,frontD,rearD){
  const backTop=tall?back+.31:sporty?-.69:-.99,frontTop=sporty?.25:tall?.60:.47;
  const forward=sporty?1.32:1.13,roofY=tall?2.10:1.99;
  const top=roofY-.092,base=1.20,b=1.16,t=tall?1.025:.975,post=sporty?-.55:-.39;
- const pane=(v,col='#bad9de',mat=18)=>localMesh(out,c,v,[[0,1,2,3]],col,mat);
+ // Single planes have no inside. Use local outward winding, independent of world coordinates.
+ const pane=(v,col='#bad9de',mat=18,reverse=false)=>localMesh(out,c,v,[reverse?[3,2,1,0]:[0,1,2,3]],col,mat);
  roundedLoft(out,c,[[backTop-.065,t*.95,top-.026,top+.035,.45],[backTop+.12,t+.035,top,roofY,.43],[frontTop-.13,t+.035,top,roofY,.43],[frontTop+.052,t*.96,top-.024,top+.034,.45]],body,12,8);
  for(const [low,high] of [[back,backTop],[forward,frontTop]]){
-  if(!c.glass?.[low>0?'front':'rear'])pane([[-b,base,low],[b,base,low],[t,top,high],[-t,top,high]]);
+  if(!c.glass?.[low>0?'front':'rear'])pane([[-b,base,low],[b,base,low],[t,top,high],[-t,top,high]],undefined,18,low<0);
   local(out,c,0,top,high,2*t,.056,.067,'#222a30')
  }
  for(const s of [-1,1]){
-  const side=(a,d,A,D,color,material)=>pane([[s*b,base,a],[s*b,base,d],[s*t,top,D],[s*t,top,A]],color,material);
+  const side=(a,d,A,D,color,material)=>pane([[s*b,base,a],[s*b,base,d],[s*t,top,D],[s*t,top,A]],color,material,s>0);
   const gap=c.missingDoors?.[s]||doorAngle(c,s)>.01;
-  side(back,back+.20,backTop,backTop+.13,body,8);
-  side(back+.20,post-.05,backTop+.13,post-.05);
+  side(back,back+.20,backTop,backTop+(sporty?.04:.13),body,8);
+  side(back+.20,post-.05,backTop+(sporty?.04:.13),post-.05);
   side(post-.05,post+.05,post-.05,post+.05,'#202830',0);
   if(!gap&&!c.glass?.[s>0?'left':'right'])side(post+.05,forward-.095,post+.05,frontTop-.08);
   side(forward-.095,forward,frontTop-.08,frontTop,body,8);
@@ -3953,6 +3954,29 @@ function alignCar(out,start,c,pose,ranges){
  }
  rotate(cursor,out.length,pose.pitch,pose.roll,pose.y)
 }
+// Reuse local-space bodywork across matching cars. Animated parts stay separate.
+const shellCache=new Map();
+function emitShell(out,c,body,front,rear){
+ if(fallback||front||rear||c.scars?.length||c.door>.01||c.driverDoor>.01||
+    c.missingDoors?.[1]||c.missingDoors?.[-1]||c.glass&&(c.glass.left||c.glass.right||c.glass.front||c.glass.rear)){
+  bodyShell(out,c,body,front,rear);return
+ }
+ const key=c.model+'|'+body;
+ let data=shellCache.get(key);
+ if(!data){
+  const local=[];
+  bodyShell(local,{model:c.model,col:c.col,x:0,z:0,a:0},body,0,0);
+  data=new Float32Array(local);
+  if(shellCache.size>=24)shellCache.delete(shellCache.keys().next().value);
+  shellCache.set(key,data)
+ }
+ const C=Math.cos(c.a),S=Math.sin(c.a);
+ for(let i=0;i<data.length;i+=12){
+  const x=data[i],z=data[i+2],nx=data[i+7],nz=data[i+9];
+  out.push(c.x+C*x+S*z,data[i+1],c.z+C*z-S*x,data[i+3],data[i+4],data[i+5],data[i+6],
+   C*nx+S*nz,data[i+8],C*nz-S*nx,data[i+10],data[i+11])
+ }
+}
 function drawCar(out,c){
  if(Math.hypot(c.x-player.x,c.z-player.z)>115)return;
  const start=out.length,old=foundationHeight,ranges=[];
@@ -3965,7 +3989,7 @@ const distance=Math.hypot(c.x-player.x,c.z-player.z);if(distance>graphics().carR
 const frontD=Math.min(.48,(c.front||0)*.007),rearD=Math.min(.45,(c.rear||0)*.007),body=c.hp<20?'#726359':c.col;
 if(fallback)ringsMesh(out,c.x,.16,c.z,3.12*profile(c).w,.025,5.35*profile(c).l,'#343c42',c.a,[[-1,1],[1,1]],12);
 if(distance<(graphics().mode==='eco'?24:42)||c===driving)cabin(out,c,distance);
-bodyShell(out,c,body,frontD,rearD);if(c.ambulance)ambulanceBody(out,c);
+emitShell(out,c,body,frontD,rearD);if(c.ambulance)ambulanceBody(out,c);
 if(distance<24){
  plate(out,c,1,-frontD);plate(out,c,-1,rearD);
  const hatch=c.model==='compact'||c.model==='wagon';
@@ -4921,12 +4945,19 @@ function computeView(p){
  const ca=cameraState.a,cs=Math.cos(ca),sn=Math.sin(ca),mode=transition||arrestScene?0:cameraMode;
  let goal=onFoot?(aimingNow?(precision?2.45:3.85):5.25):driving?([8.15,6.55,17.4,6.6][mode]+Math.min(2,Math.abs(driving.s)*.067)):7.8;
  let height=onFoot?(aimingNow?2.65:3.42):driving?[4.38,3.10,11.3,3.0][mode]:4.6;
+ let blockedView=false;
  // Check the whole eye-to-player ray, not only its endpoint. Close to a wall the camera retracts and rises.
  for(let d=.65;d<goal;d+=.42){
-  if(cameraWall(p.x-sn*d,p.z-cs*d,onFoot?.25:.52)){goal=Math.max(.18,d-.55);break}
+  if(cameraWall(p.x-sn*d,p.z-cs*d,onFoot?.25:.52)){
+   let lo=Math.max(0,d-.42),hi=d;
+   for(let j=0;j<5;j++){const m=(lo+hi)*.5;if(cameraWall(p.x-sn*m,p.z-cs*m,onFoot?.25:.52))hi=m;else lo=m}
+   blockedView=true;goal=Math.max(.18,lo-.14);break
+  }
  }
  if(goal<3.0&&onFoot)height+=1.9*(1-goal/3);
- cameraState.dist=goal<cameraState.dist?goal:cameraState.dist+(goal-cameraState.dist)*(1-Math.exp(-cameraDt/.15));
+ const closing=goal<cameraState.dist;
+ cameraState.dist=mixStep(cameraState.dist,goal,cameraDt,closing?.085:.16);
+ if(closing&&blockedView)cameraState.dist=goal;
  const dist=cameraState.dist,sway=onFoot?0:shake*.10*Math.sin(elapsed*88);
  const lean=driving&&mode<2?clamp((driving.visualRoll||0)*6,-.34,.34):0;
  let eye=[p.x-sn*dist+cs*(sway-lean),height+sway+(driving&&mode<2?(driving.visualPitch||0)*1.6:0),p.z-cs*dist-sn*(sway-lean)];if(onFoot&&cameraWall(eye[0],eye[2],.18)){cameraState.dist=.18;eye=[p.x-sn*.18,5.6,p.z-cs*.18]}
@@ -4936,8 +4967,9 @@ function computeView(p){
  if(driving&&mode===3&&!transition){let dir=p.a+cameraOrbit*.65;eye=[p.x+Math.sin(p.a)*1.24,2.16*profile(driving).h,p.z+Math.cos(p.a)*1.24];target=[eye[0]+Math.sin(dir)*14,1.68,eye[2]+Math.cos(dir)*14]}
  if(driving&&mode<2&&!transition){
   const reach=clamp((driving.yawRate||0)*.24,-.18,.18);
+  cameraState.reach=mixStep(cameraState.reach??reach,reach,cameraDt,.085);
   const ahead=clamp(3.2+speedRatio*1.35-Math.abs(cameraOrbit)*1.8,.35,4.55);
-  target=[p.x+Math.sin(ca+reach)*ahead,1.38,p.z+Math.cos(ca+reach)*ahead]
+  target=[p.x+Math.sin(ca+cameraState.reach)*ahead,1.38,p.z+Math.cos(ca+cameraState.reach)*ahead]
  }
  if(aimingNow){
   const shift=cameraWall(eye[0]-cs*.48,eye[2]+sn*.48,.18)?0:.48;
@@ -4947,8 +4979,18 @@ function computeView(p){
   eye[1]=shoulder+groundHeight(p.x,p.z)-groundHeight(eye[0],eye[2]);
   target=[p.x+sn*13,shoulder+(Math.tan(aimPitch)-drop)*(13+dist),p.z+cs*13]
  }
- eye[1]+=groundHeight(eye[0],eye[2]);
- target[1]+=driving?groundHeight(target[0],target[2]):groundHeight(p.x,p.z);
+ if(driving&&mode<3&&!transition){
+  // Both ends of the chase camera follow one chassis plane, not two unrelated road tiles.
+  const frame=chassis(driving),slope=clamp(frame.along,-.24,.24);
+  cameraState.slope=mixStep(cameraState.slope??slope,slope,cameraDt,.19);
+  const tilt=cameraState.slope*Math.cos(ca-p.a);
+  eye[1]=Math.max(groundHeight(eye[0],eye[2])+.5,eye[1]+frame.y-dist*tilt);
+  target[1]+=frame.y+tilt*Math.hypot(target[0]-p.x,target[2]-p.z)
+ }else{
+  eye[1]+=groundHeight(eye[0],eye[2]);
+  target[1]+=driving?groundHeight(target[0],target[2]):groundHeight(p.x,p.z)
+ }
+
  if(pcView()&&!aimingNow&&!transition&&!arrestScene){
   if(onFoot||mode<3){
    const rise=Math.min(dist,9)*Math.tan(lookPitch);
@@ -5083,7 +5125,7 @@ const perf=root.querySelector('.perf-fps');if(perf)perf.textContent=Math.round(r
 }
 }
 // Interpolate the last two fixed steps only during drawing. Never feed visual poses to collisions.
-const motionKeys=['x','z','a','spin','steer','visualRoll','visualPitch','visualBounce'];
+const motionKeys=['x','z','a','spin','steer','s','yawRate','visualRoll','visualPitch','visualBounce'];
 const history=new WeakMap();
 let motionTick=0,displayTime=null;
 function remember(o){
@@ -5134,11 +5176,11 @@ function frame(now){
  try{
   const raw=last?Math.max(0,now-last):16,dt=Math.min(.08,raw/1000);last=now;
   if(document.hidden){last=0;simulationDebt=0;requestAnimationFrame(frame);return}
-  const begin=typeof performance!=='undefined'?performance.now():0;simulationDebt=Math.min(.08,simulationDebt+dt);
+  const begin=typeof performance!=='undefined'?performance.now():0;simulationDebt=simulationDebt+dt;
   if(panel==='jobs')engine.statusLine(root.querySelector('.asset-state'));bootStage('Обновление мира');while(simulationDebt+1e-8>=1/60){if(simulationDebt+1e-8<2/60)snapshotMotion();update(1/60);simulationDebt-=1/60;}
   if(panel==='broadcast'&&frameCount>0&&now-lastRender<160){requestAnimationFrame(frame);return}
   photoQuality=!!shot;const config=graphics();
-  if(!shot?now>=nextDraw-1:now-lastRender>=(touches.size?25:150)||shot.fresh){
+  if(!shot?now>=nextDraw-Math.min(3,raw*.18):now-lastRender>=(touches.size?25:150)||shot.fresh){
    if(shot)shot.fresh=false;
    drawMotion();const interval=1000/config.fps;nextDraw=shot||nextDraw<=0||now-nextDraw>=interval?now+interval:nextDraw+interval;lastRender=now;frameCount++;renderFrames++;
    window.__r17Boot?.ready(fallback?'Совместимый 3D':'WebGL',frameCount);

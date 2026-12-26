@@ -847,7 +847,7 @@ export function createDistrict(canvas){
  scene.environment=pmrem.fromEquirectangular(panorama).texture;panorama.dispose();pmrem.dispose();
  scene.fog=new T.FogExp2(0xaabdc9,.007);
  const standard=(o={})=>new T.MeshStandardMaterial({vertexColors:true,roughness:.88,side:T.DoubleSide,...o});
- const mats=[standard(),standard({map:asphalt,roughnessMap:roadWear}),standard({map:masonry}),standard({map:turf}),standard({metalness:.26,roughness:.31}),standard({metalness:.38,roughness:.34}),standard({emissive:0xffecc9,emissiveMap:apartmentWindows()}),standard({roughness:1}),standard({map:plateMap(),roughness:.48}),standard({map:paving,roughness:.94}),standard({transparent:true,opacity:.19,depthWrite:false,roughness:.13,metalness:.16})];
+ const mats=[standard(),standard({map:asphalt,roughnessMap:roadWear}),standard({map:masonry}),standard({map:turf}),standard({metalness:.26,roughness:.31}),standard({metalness:.38,roughness:.34}),standard({emissive:0xffecc9,emissiveMap:apartmentWindows()}),standard({roughness:1}),standard({map:plateMap(),roughness:.48}),standard({map:paving,roughness:.94}),new T.MeshBasicMaterial({vertexColors:true,transparent:true,side:T.DoubleSide,opacity:.22,depthWrite:false,forceSinglePass:true})];
  mats.push(standard({map:plaster,roughness:.97}));
  // Fine relief for local finishes, independent of streamed material downloads.
  mats[11].bumpMap=plaster;mats[11].bumpScale=.018;
@@ -951,7 +951,7 @@ export function createDistrict(canvas){
    const m=o.material;
    if(m.transmission>0||/glass|windshield|window/i.test(m.name)){
     if(m.transmission>0)m.transmission=0;
-    m.transparent=true;m.opacity=.19;m.depthWrite=false;m.roughness=.12;
+    m.transparent=true;m.opacity=.19;m.depthWrite=false;m.roughness=.39;m.metalness=0;m.forceSinglePass=true;
     m.color.set(0xa6c8d6);o.castShadow=false;panes.push(o)
    }
    if(m.name==='Paint'||m.name.startsWith('Paint 1'))paint.add(m);
@@ -1018,6 +1018,11 @@ export function createDistrict(canvas){
   for(const [mesh,key] of car.glazing)mesh.visible=!c.glass?.[key];
   car.sign.visible=c===world.driving&&world.job==='shift';
   group.visible=true;
+  const detailedShadows=world.qualityMode==='high';
+  if(car.detailedShadows!==detailedShadows){
+   car.detailedShadows=detailedShadows;
+   group.traverse(o=>{if(o.isMesh)o.castShadow=detailedShadows&&!o.material.transparent})
+  }
   const layout=car.layout;
   const pose=layout?world.chassis(c,layout.track,layout.baseLength,layout.center):world.chassis(c);
   group.position.set(c.x,pose.y-(layout?.rest||0),c.z);
@@ -1149,7 +1154,12 @@ export function createDistrict(canvas){
   }
  }
  function draw(data){
-  moving(data);updateRadio();renderer.render(scene,camera);
+  // A stale shadow from a moving vehicle crosses its own windows on the next frame.
+  // Lower tiers already draw live contact shadows for the body, tyres and feet.
+  const actors=moving(data),live=world.qualityMode==='high';
+  if(actors)actors.castShadow=live;
+  for(const person of people)if(person)person.group.castShadow=live;
+  updateRadio();renderer.render(scene,camera);
   if(!loaded){loaded=true;load()}
  }
  return {city:fixed,signs:(list,h)=>mountSigns(scene,list,h),plant:crowns=>{canopy=plant(scene,crowns,breeze)},begin,walker,vehicle,seat,centralSeat,draw,statusLine}
