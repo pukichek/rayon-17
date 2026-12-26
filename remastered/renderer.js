@@ -1011,7 +1011,7 @@ export function createDistrict(canvas){
  const cabinFrames=new WeakMap();
  function vehicle(c){
   cabinFrames.delete(c);
-  if(c.cop||!c.owned)return false;
+  if(c.model==="sedan"||c.cop||!c.owned)return false;
   const car=fleet.get(['compact','wagon'].includes(c.model)?c.model:'CarConcept');
   if(!car||Math.hypot(c.x-world.p.x,c.z-world.p.z)>65)return false;
   const {group,wheels,doors,paint,concept}=car;
@@ -1047,11 +1047,11 @@ export function createDistrict(canvas){
    o.quaternion.multiply(q.setFromAxisAngle(xAxis,c.spin||0))
 
   }
-  for(const [o,base,side] of doors){o.visible=!c.missingDoors?.[side];o.quaternion.copy(base).premultiply(q.setFromAxisAngle(zAxis,-side*(c.doorSide===side?c.door||0:0)));}
+  for(const [o,base,side] of doors){o.visible=!c.missingDoors?.[side];o.quaternion.copy(base).premultiply(q.setFromAxisAngle(zAxis,-side*(side===1&&c.driverDoor?c.driverDoor:c.doorSide===side?c.door||0:0)));}
   cabinFrames.set(c,pose);
   return {concept,pose}
  }
- const centralSeat=c=>!!(c.owned&&!c.cop&&!['compact','wagon'].includes(c.model)&&fleet.has('CarConcept'));
+ const centralSeat=c=>!!(c.model!=="sedan"&&c.owned&&!c.cop&&!['compact','wagon'].includes(c.model)&&fleet.has('CarConcept'));
  let seated=0;
  function seat(actor,c,point,amount){
   const hero=actor===world.p,active=hero||actor.pose;
@@ -1063,9 +1063,9 @@ export function createDistrict(canvas){
   const {group,pose}=people[index],m=world.profile(c),k=clamp(amount,0,1);
   const central=centralSeat(c),frame=cabinFrames.get(c)||world.chassis(c);
   const height=central?1.40:.18+((['compact','wagon'].includes(c.model)?2.10:1.99)-.18)*m.h;
-  const scale=1+(Math.min(.95,height/1.68)-1)*k;
+  const scale=1+(Math.min(.91,height/1.84)-1)*k;
   // Anchor the pelvis in car space. The outside endpoint is the walking rig's ground contact.
-  const hip=height-.15-.91*scale,turn=clamp(c.steer||0,-1,1);
+  const hip=height-.205-.96*scale,turn=clamp(c.steer||0,-1,1);
   pose(actor,false,k,turn,hero&&world.cockpit);
   const cs=Math.cos(c.a),sn=Math.sin(c.a),dx=point.x-c.x,dz=point.z-c.z;
   group.rotation.set(frame.pitch*k,c.a+(actor.doorTurn||0)*Math.PI/2+(actor.entrySide||actor.car?.doorSide||0)*Math.sin(Math.PI*k)*.47,frame.roll*k,'YXZ');

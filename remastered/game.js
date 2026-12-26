@@ -580,7 +580,8 @@ function breakImpact(q,w){
  const broken=q.pane&&!c.glass[q.pane];
  if(q.pane)c.glass[q.pane]=true;
  if(q.tyre)c.flats[q.tyre]=true;
- for(let i=0;i<(broken?11:4)&&debris.length<130;i++)debris.push({type:'chip',x:q.x,y:q.y,z:q.z,vx:(rnd()-.5)*4,vy:rnd()*2.6,vz:(rnd()-.5)*4,a:rnd()*6,life:.32+rnd()*.62,col:q.pane?'#c3edf1':q.tyre?'#283032':'#ffb960'});
+ if(!q.pane&&!q.tyre)scar(c,q.x,q.z,q.y,.048,true);
+ if(!q.pane||broken)shards(q.x,q.y,q.z,broken?9:4,broken?'glass':q.tyre?'rubber':'steel',c.col);
  damage(c,q.pane?1:Math.max(1,Math.round(w.damage*.18)),zoneAt(c,q.x,q.z));
  if(!c.hasDriver&&!c.officer&&c.hp>0){c.alarm=5;c.beep=0}
  if(q.partner)c.partnerHP=Math.max(0,(c.partnerHP??100)-w.damage*2);
@@ -895,7 +896,7 @@ function streetContact(c,next){
  return true
 }
 function clearCabinDamage(c){
- c.flats={};c.glass={};c.alarm=0;c.flinch=0;c.nerves=null;c.driverOut=false;c.slump=0;c.coast=false;c.driverHP=50
+ c.scars=[];c.brokenLights={}; c.flats={};c.glass={};c.alarm=0;c.flinch=0;c.nerves=null;c.driverOut=false;c.slump=0;c.coast=false;c.driverHP=50
 }
 function signalLamps(out,c){
  const danger=c.hazards>0||c.alarm>0||c.driverOut||c.nerves?.started&&['yield','bail'].includes(c.nerves.mode);
@@ -2633,7 +2634,7 @@ function makeEvicted(c,spot){
  let end=personAt(c,spot.side,-1.7,ext.w+1.25);
  if(solid(end.x,end.z,c,.38))end=personAt(c,spot.side,2.1,ext.w+1.25);
  if(solid(end.x,end.z,c,.38))end={x:spot.x,z:spot.z};
- const e={...seat,a:c.a,seat,door,exitX:end.x,exitZ:end.z,...driverLook(c),fallen:!!c.driverOut,active:false,walk:0,v:1.8,eviction:true,evicted:false,evictAge:0,runA:c.a+spot.side*Math.PI/2,pose:'seated',poseBlend:1};
+ const e={entrySide:spot.side,...seat,a:c.a,seat,door,exitX:end.x,exitZ:end.z,...driverLook(c),fallen:!!c.driverOut,active:false,walk:0,v:1.8,eviction:true,evicted:false,evictAge:0,runA:c.a+spot.side*Math.PI/2,pose:'seated',poseBlend:1};
  inheritDriver(c,e);peds.push(e);return e
 }
 function sidewalkPath(x,z,extend=0){
@@ -3012,8 +3013,41 @@ function damage(c,d,zone='front'){
  if(!Number.isFinite(d)||d<=0)return;const impact=Math.min(c.hp,c.owned?Math.max(1,Math.round(d*(1-upgrades.armor*.13))):Math.round(d));if(impact<=0)return;if(job==='clean'&&jobStage&&c===lapCar)cleanLap=false;if(job==='shift'&&courier&&c===driving)courier.bonus=Math.max(0,courier.bonus-5*impact);c.hp=clamp(c.hp-impact,0,100);if(['front','rear','side'].includes(zone))c[zone]=clamp((c[zone]||0)+impact,0,100);if(c===driving&&impact>23)hurtPlayer(Math.min(25,Math.round((impact-18)*.4)));
 }
 function zoneAt(c,x,z){let dx=x-c.x,dz=z-c.z,along=dx*Math.sin(c.a)+dz*Math.cos(c.a),across=dx*Math.cos(c.a)-dz*Math.sin(c.a);return Math.abs(across)>Math.abs(along)*.8?'side':along>=0?'front':'rear'}
+function scar(c,x,z,y,depth,shot){
+ const m=profile(c),cs=Math.cos(c.a),sn=Math.sin(c.a),dx=x-c.x,dz=z-c.z;
+ const u=(dx*cs-dz*sn)/m.w,v=(dx*sn+dz*cs)/m.l;
+ const side=Math.abs(u)/1.35>Math.abs(v)/2.55,s=Math.sign(side?u:v)||1;
+ const mark={side,s,t:clamp(side?v:u,side?-2.12:-.96,side?2.12:.96),y:clamp(.18+(y-.18)/m.h,.62,1.04),depth,shot};
+ const list=c.scars??=[];
+ if(list.length>=12)list.splice(Math.max(0,list.findIndex(p=>p.shot)),1);
+ for(const old of list)old.surface=null;
+ list.push(mark);
+ if(!side&&Math.abs(u)>.46&&mark.y>.79)(c.brokenLights??={})[(s>0?'F':'B')+Math.sign(u)]=true;
+}
+function shards(x,y,z,n,kind,color){
+ for(let i=0;i<n&&debris.length<96;i++){
+  const spark=kind==='steel'&&i%3===0;
+  debris.push({type:spark?'spark':'flake',x,z,y,vx:(rnd()-.5)*7,vy:.6+rnd()*2.2,vz:(rnd()-.5)*7,a:rnd()*6,life:spark?.09+rnd()*.12:.44+rnd()*.62,col:spark?'#ffd69b':kind==='glass'?'#9eb4bb':kind==='rubber'?'#25292b':i%2?color||'#565c60':'#43494b'})
+ }
+}
+function drawShard(out,d){
+ const spark=d.type==='spark',w=spark?.009:.029+.017*Math.sin(d.a),v=spark?.038:.011;
+ mesh(out,d.x,d.y,d.z,2,2,2,d.col,d.a,[[w,0,0],[-w,w,.01],[0,-d.vy*v,-.045-v*Math.hypot(d.vx,d.vz)]],[[0,1,2]])
+}
+function crush(c,d,x,z){
+ if(d<5)return;
+ const zone=zoneAt(c,x,z),side=(x-c.x)*Math.cos(c.a)-(z-c.z)*Math.sin(c.a);
+ scar(c,x,z,.78,Math.min(.38,d*.008),false);
+ if(d>=23){
+  const pane=zone==='side'?side>0?'left':'right':zone;
+  (c.glass??={})[pane]=true;
+  shards(x,1.13,z,7,'glass',c.col)
+ }
+}
 function sparks(c,hit,energy){
- for(let i=0;i<Math.min(14,Math.ceil(energy));i++)debris.push({x:c.x+Math.sin(c.a)*Math.sign(c.s||1)*2.1,z:c.z+Math.cos(c.a)*Math.sign(c.s||1)*2.1,y:.7,vx:(rnd()-.5)*8,vz:(rnd()-.5)*8,vy:1+rnd()*3,a:rnd()*6,life:.45+rnd()*.65,col:i%2?'#f6b65d':'#c8d7dc'});
+ const dx=hit.x-c.x,dz=hit.z-c.z,cs=Math.cos(c.a),sn=Math.sin(c.a),m=carExt(c);
+ const f=1/Math.max(.001,Math.abs(dx*cs-dz*sn)/m.w,Math.abs(dx*sn+dz*cs)/m.l);
+ shards(c.x+dx*f,.68,c.z+dz*f,Math.min(12,Math.ceil(energy*.67)),'steel',c.col);
 }
 function velocity(c){let a=Number.isFinite(c.travelAngle)&&c===driving?c.travelAngle:c.a;return [Math.sin(a)*c.s+(c.kx||0),Math.cos(a)*c.s+(c.kz||0)]}
 function applyImpulse(c,vx,vz,spin){
@@ -3034,20 +3068,34 @@ function contactNormal(c,hit,nx,nz){
  if(hit.type==='wall'&&!o){dx=nx-c.x;dz=nz-c.z}
  let l=Math.hypot(dx,dz);if(l<.05){const v=velocity(c);l=Math.hypot(...v);if(l>.05)return [v[0]/l,v[1]/l];return [Math.sin(c.a),Math.cos(c.a)]}return [dx/l,dz/l]
 }
+function contactPoint(c,hit,n){
+ const cs=Math.cos(c.a),sn=Math.sin(c.a),ext=carExt(c);
+ let x=hit.x,z=hit.z;
+ if(hit.type==='wall'){
+  const b=hit.target;
+  if(b?.w&&b.d){
+   x=clamp(c.x,b.x-b.w/2,b.x+b.w/2);z=clamp(c.z,b.z-b.d/2,b.z+b.d/2)
+  }else if(!b){x=c.x+n[0];z=c.z+n[1]}
+ }
+ const dx=x-c.x,dz=z-c.z;
+ const u=dx*cs-dz*sn,v=dx*sn+dz*cs;
+ const scale=Math.max(.001,Math.abs(u)/ext.w,Math.abs(v)/ext.l);
+ return {x:c.x+dx/scale,z:c.z+dz/scale}
+}
 function resolveImpact(c,hit,nx,nz){
  const other=hit.type==='car'?hit.target:null,n=contactNormal(c,hit,nx,nz),v=velocity(c),u=other?velocity(other):[0,0],rel=(v[0]-u[0])*n[0]+(v[1]-u[1])*n[1];
  if(rel<=.25){c.s*=.72;c.kx*=.65;c.kz*=.65;return}
- const m=mass(c),om=other?mass(other):Infinity,I=1.19*rel/(1/m+(other?1/om:0)),next=[v[0]-I/m*n[0],v[1]-I/m*n[1]],zone=zoneAt(c,hit.x,hit.z);
+ const m=mass(c),om=other?mass(other):Infinity,I=1.19*rel/(1/m+(other?1/om:0)),next=[v[0]-I/m*n[0],v[1]-I/m*n[1]],point=contactPoint(c,hit,n),zone=zoneAt(c,point.x,point.z);
  const tang=(n[0]*Math.cos(c.a)-n[1]*Math.sin(c.a)),spin=tang*rel*.045;
  applyImpulse(c,next[0]*.89,next[1]*.89,spin);
  if(other){applyImpulse(other,(u[0]+I/om*n[0])*.92,(u[1]+I/om*n[1])*.92,-spin*.85);other.stall=.5}
  if(c.cool<=0){if(c.ambulance&&c.hasDriver)c.partnerHP=Math.max(0,(c.partnerHP??100)-Math.max(0,(I/m-3)*5));driverDamage(c,Math.max(0,(I/m-3)*6));collisionReaction(c,other||hit,I/m)}
  if(other&&other.cool<=0){if(other.ambulance&&other.hasDriver)other.partnerHP=Math.max(0,(other.partnerHP??100)-Math.max(0,(I/om-3)*5));driverDamage(other,Math.max(0,(I/om-3)*6));collisionReaction(other,c,I/om)}
  if(c.cool<=0&&rel>2.6){
- const impactSpeed=I/m;const d=clamp(Math.round(impactSpeed*1.48+impactSpeed*impactSpeed*.035),1,60);damage(c,d,zone);
- if(zone==='side'||c.door>.4)doorImpact(c,d,hit.x,hit.z);
- if(other&&other.cool<=0){let z=zoneAt(other,c.x,c.z),otherSpeed=I/om,dd=clamp(Math.round(otherSpeed*1.48+otherSpeed*otherSpeed*.035),1,60);damage(other,dd,z);if(z==='side'||other.door>.4)doorImpact(other,dd,c.x,c.z);other.cool=.64}
- c.cool=.56;sparks(c,hit,rel);
+ const impactSpeed=I/m;const d=clamp(Math.round(impactSpeed*1.48+impactSpeed*impactSpeed*.035),1,60);damage(c,d,zone);crush(c,d,point.x,point.z);
+ if(zone==='side'||c.door>.4)doorImpact(c,d,point.x,point.z);
+ if(other&&other.cool<=0){let z=zoneAt(other,c.x,c.z),otherSpeed=I/om,dd=clamp(Math.round(otherSpeed*1.48+otherSpeed*otherSpeed*.035),1,60);damage(other,dd,z);crush(other,dd,point.x,point.z);if(z==='side'||other.door>.4)doorImpact(other,dd,c.x,c.z);other.cool=.64}
+ c.cool=.56;sparks(c,point,rel);
  if(c===driving||other===driving){shake=Math.min(1,d/32);sfx('crash',d/60,c);message('Удар! −'+d+'% · '+(other?'машина':'препятствие'));if(other?.cop&&c===driving)raiseWanted(1)}
  }
 }
@@ -3233,7 +3281,7 @@ function enter(){
   if(!nearest||Math.hypot(nearest.x-player.x,nearest.z-player.z)>6){message('Подойди ближе к стоящей машине');return}
   const dx=player.x-nearest.x,dz=player.z-nearest.z,side=Math.sign(dx*Math.cos(nearest.a)-dz*Math.sin(nearest.a))||1,spot=exitSpot(nearest,side);
   if(!spot){message('Дверь заблокирована');return}
-  reserveCar(nearest);const wasDriver=nearest.hasDriver,evict=wasDriver?makeEvicted(nearest,spot):null;
+  reserveCar(nearest);const wasDriver=nearest.hasDriver,evict=wasDriver?makeEvicted(nearest,exitSpot(nearest,1)||spot):null;
   const sill=personAt(nearest,spot.side,.25,1.55),seat=driverSeat(nearest);
   // A short outside-door approach avoids the previous straight-through-body slide.
   let approach=personAt(nearest,spot.side,-.33,carExt(nearest).w+.85);
@@ -3245,7 +3293,7 @@ function enter(){
    if(!solid(q.x,q.z,nearest,.34))corner=q
   }
   nearest.ai=false;nearest.nerves=null;nearest.crash=null;nearest.hazards=0;nearest.coast=false;nearest.alarm=0;nearest.recover=0;nearest.kx=nearest.kz=nearest.yaw=0;nearest.s=0;nearest.doorSide=spot.side;
-  transition={type:'enter',car:nearest,from:{x:player.x,z:player.z},to:seat,sill,spot:approach,corner,age:0,duration:(wasDriver?2.36:1.22)+(corner?.55:0),side:spot.side,evict};if(wasDriver){message('Водитель выходит!',2);sfx('horn',.45,nearest)}clearKeys();root.querySelector('.enter').textContent='Посадка…';sfx('dooropen',.75,nearest)
+  transition={type:'enter',car:nearest,from:{x:player.x,z:player.z},to:seat,sill,spot:approach,corner,age:0,duration:(wasDriver?(spot.side<0?2.88:2.36):1.22)+(corner?.55:0),side:spot.side,evict};if(wasDriver){message('Водитель выходит!',2);sfx('horn',.45,nearest)}clearKeys();root.querySelector('.enter').textContent='Посадка…';sfx('dooropen',.75,nearest)
  }
 }
 function approachHandle(a,t){
@@ -3270,16 +3318,21 @@ function updateTransition(dt){
  }else if(a.evict){
   const e=a.evict;
   c.door=v<.41?open(.25,.41):v>.89?close(.89,1):1.12;
+  if(e.entrySide!==a.side)c.driverDoor=v<.41?open(.29,.41):close(.66,.82);
   if(v<.29){approachHandle(a,v/.29)}
-  else if(v<.66){lerpPerson(player,a.spot,a.spot,1);player.pose='pull';player.poseSide=a.side;player.a=c.a-a.side*Math.PI/2}
+  else if(v<.66){lerpPerson(player,a.spot,a.spot,1);player.pose=a.side===e.entrySide?'pull':'approach';player.reach=.8;player.poseSide=a.side;player.a=c.a-a.side*Math.PI/2}
   else if(v<.82){lerpPerson(player,a.spot,a.sill,smooth01((v-.66)/.16));player.pose='seatExit';player.poseBlend=smooth01((v-.66)/.16)*.65;player.a=c.a}
-  else{lerpPerson(player,a.sill,a.to,smooth01((v-.82)/.12));player.pose='seatExit';player.poseBlend=.65+.35*smooth01((v-.8)/.16);player.a=c.a}
+  else{const cross=a.side<0&&!engine.centralSeat?.(c);
+   if(cross){const passenger=personAt(c,-1,0,.53*profile(c).w);
+    if(v<.89)lerpPerson(player,a.sill,passenger,smooth01((v-.82)/.07));
+    else lerpPerson(player,passenger,a.to,smooth01((v-.89)/.095))
+   }else lerpPerson(player,a.sill,a.to,smooth01((v-.82)/.12));player.pose='seatExit';player.poseBlend=.65+.35*smooth01((v-.8)/.16);player.a=c.a}
   if(v>.40&&e.eviction){
    if(v<.51)lerpPerson(e,e.seat,e.door,smooth01((v-.40)/.11));
    else lerpPerson(e,e.door,{x:e.exitX,z:e.exitZ},smooth01((v-.51)/.15));
    e.pose=v<.53?'seatExit':'stumble';e.poseBlend=1-smooth01((v-.41)/.16);e.walk+=dt*9;e.a=c.a;
    if(v>=.66){e.eviction=false;e.evicted=true;e.evictAge=0;e.pose='stumble';e.fear=1.15;e.fearX=c.x;e.fearZ=c.z;c.hasDriver=false;
-    if(e.hp<=32){e.down=Infinity;e.evicted=false;knockDown(e,{x:c.x,z:c.z,a:c.a+a.side*Math.PI/2},2)}
+    if(e.hp<=32){e.down=Infinity;e.evicted=false;knockDown(e,{x:c.x,z:c.z,a:c.a+e.entrySide*Math.PI/2},2)}
     sfx('thump',.3,e)}
   }
   player.walk=(player.walk||0)+dt*8;
@@ -3297,7 +3350,7 @@ function updateTransition(dt){
   lerpPerson(player,a.spot,a.sill,reach*.69);player.pull=reach
  }
  if(v>=1){
-  player.entrySide=0;player.pull=player.reach=player.doorTurn=0;c.door=0;if(a.evict){a.evict.eviction=false;a.evict.evicted=true;c.hasDriver=false}
+  player.entrySide=0;player.pull=player.reach=player.doorTurn=0;c.driverDoor=c.door=0;if(a.evict){a.evict.eviction=false;a.evict.evicted=!a.evict.down;c.hasDriver=false}
   if(a.type==='exit'){c.control='parked';c.ignition=false;c.rpm=0;driving=null;walkYaw=c.a;cameraOrbit=0;cameraState=null;root.querySelector('.enter').textContent='Сесть в машину';message('Ты пешком · двигай джойстик, поворачивай вид свайпом')}
   else{equipped=false;aiming=false;aimPitch=0;driving=c;takeWheel(c);c.driverOut=false;c.slump=0;c.driverHP=50;c.brake=0;c.travelAngle=c.a;walkYaw=null;cameraOrbit=0;cameraState=null;player.x=c.x;player.z=c.z;player.a=c.a;root.querySelector('.enter').textContent='Выйти из машины';message('За рулём · '+profile(c).name);if(!c.owned&&!c.recovery)raiseWanted(1)}
   player.pose=null;player.poseBlend=0;transition=null;clearKeys();sfx('door',.8,c)
@@ -3612,11 +3665,53 @@ function roundedLoft(out,c,stations,col,N=16,material=null,roof=null){
  for(let k=0;k<stations.length-1;k++)for(let i=0;i<N;i++){
  const j=(i+1)%N,face=[k*N+i,k*N+j,(k+1)*N+j,(k+1)*N+i],mid=Math.sin((i+.5)*2*Math.PI/N);
  const side=Math.sign(Math.cos((i+.5)*2*Math.PI/N))||1;
- if(c.model&&material===8&&stations.length>=12&&k>=5&&k<7&&Math.abs(Math.cos((i+.5)*2*Math.PI/N))>.64&&mid<.73&&mid>-.58&&(c.missingDoors?.[side]||c.doorSide===side&&c.door>.01))continue;
+ if(c.model&&material===8&&stations.length>=12&&k>=5&&k<7&&Math.abs(Math.cos((i+.5)*2*Math.PI/N))>.64&&mid<.73&&mid>-.58&&(c.missingDoors?.[side]||doorAngle(c,side)>.01))continue;
  if(c.model&&material===8&&stations.length>=12&&k>=4&&k<8&&mid>.73)continue;
  if(roof&&k>=roof.start&&k<roof.end&&mid>.52)roofFaces.push(face);else fac.push(face)
  }
+ if(material===8&&stations.length>=12&&c.scars?.length)shapeDamage(out,c,verts,fac);
  localMesh(out,c,verts,fac,col,material,true);if(roofFaces.length)localMesh(out,c,verts,roofFaces,roof.col,8,true);
+}
+function shapeDamage(out,c,verts,faces){
+ for(const p of c.scars){
+  const axis=p.side?0:2,k=2-axis;
+  for(const v of verts){
+   if(v[axis]*p.s<(p.side?.88:1.75))continue;
+   const f=1-((v[k]-p.t)/(p.shot?.52:1.07))**2-((v[1]-p.y)/.64)**2;
+   if(f>0)v[axis]-=p.s*p.depth*f*f
+  }
+ }
+ if(Math.abs(c.x-player.x)+Math.abs(c.z-player.z)>32)return;
+ // Project onto the deformed triangles in body space. The contact box is wider than the paint.
+ for(const p of c.scars){
+  if(!p.shot)continue;
+  const axis=p.side?0:2,k=2-axis;
+  const key=[c.front,c.rear,c.side,c.door>.01,c.driverDoor>.01,c.missingDoors?.[1],c.missingDoors?.[-1],c.scars.length,c.scars[0]===p].join("/");
+  if(p.surface===key){for(const [ring,color] of p.rings)panelMesh(out,c,ring,color);continue}
+  p.rings=[];p.surface=key;
+  let best=0,du=0,dv=0;
+  for(const face of faces){
+   const A=verts[face[0]];
+   if(A[axis]*p.s<.45)continue;
+   for(let j=2;j<face.length;j++){
+    const B=verts[face[j-1]],C=verts[face[j]],x=B[k]-A[k],y=B[1]-A[1],u=C[k]-A[k],v=C[1]-A[1],det=x*v-y*u;
+    if(Math.abs(det)<.00001)continue;
+    const b=((p.t-A[k])*v-(p.y-A[1])*u)/det,h=((p.y-A[1])*x-(p.t-A[k])*y)/det;
+    if(b<0||h<0||b+h>1.00001)continue;
+    const l=B[axis]-A[axis],r=C[axis]-A[axis],dist=(A[axis]+b*l+h*r)*p.s;
+    if(dist>best){best=dist;du=(l*v-r*y)/det;dv=(r*x-l*u)/det}
+   }
+  }
+  if(best<.6||Math.abs(du)+Math.abs(dv)>2)continue;
+  for(const edge of [true,false]){
+   const ring=[];
+   for(let i=0;i<7;i++){
+    const a=i*2*Math.PI/7,d=edge?(i%2?.052:.067):.036,x=d*Math.cos(a),y=d*Math.sin(a);
+    const q=[0,p.y+y,0];q[k]=p.t+x;q[axis]=p.s*(best+(edge?.009:.015))+du*x+dv*y;ring.push(q)
+   }
+   const color=edge?'#999691':'#111619';p.rings.push([ring,color]);panelMesh(out,c,ring,color)
+  }
+ }
 }
 function panelMesh(out,c,verts,col){localMesh(out,c,verts,[[...verts.keys()]],col)}
 function bodyShell(out,c,body,frontD,rearD){
@@ -3648,7 +3743,7 @@ function bodyShell(out,c,body,frontD,rearD){
  }
  for(const s of [-1,1]){
   const side=(a,d,A,D,color,material)=>pane([[s*b,base,a],[s*b,base,d],[s*t,top,D],[s*t,top,A]],color,material);
-  const gap=c.missingDoors?.[s]||c.doorSide===s&&c.door>.01;
+  const gap=c.missingDoors?.[s]||doorAngle(c,s)>.01;
   side(back,back+.20,backTop,backTop+.13,body,8);
   side(back+.20,post-.05,backTop+.13,post-.05);
   side(post-.05,post+.05,post-.05,post+.05,'#202830',0);
@@ -3794,9 +3889,10 @@ function buildWheel(out,c,side,radius,detail){
  localMesh(out,hub,v,f,c.cop?'#77828a':c.model==='sport'?'#abb0b3':'#cad0ce',8);
  return split
 }
+function doorAngle(c,s){return s===1&&c.driverDoor?c.driverDoor:c.doorSide===s?c.door||0:0}
 function drawDoor(out,c,s,body){
  const m=profile(c),hingeX=s*1.35*m.w,hingeZ=.75*m.l,cs=Math.cos(c.a),sn=Math.sin(c.a),hx=c.x+hingeX*cs+hingeZ*sn,hz=c.z-hingeX*sn+hingeZ*cs;
- const ang=c.a-s*(c.door||0),d=.78*m.l,dx=hx-Math.sin(ang)*d,dz=hz-Math.cos(ang)*d;
+ const ang=c.a-s*doorAngle(c,s),d=.78*m.l,dx=hx-Math.sin(ang)*d,dz=hz-Math.cos(ang)*d;
  box(out,dx,.98*m.h,dz,.11,.73*m.h,1.56*m.l,body,ang);
  if(!c.glass?.[s>0?'left':'right'])box(out,dx,1.59*m.h+.04,dz,.02,.57*m.h,1.55*m.l,'#bad9de',ang,18);
  box(out,dx,1.88*m.h+.04,dz,.11,.07,1.58*m.l,body,ang);
@@ -3888,12 +3984,12 @@ if(distance<24){
  }
 }
 for(let s of [-1,1]){
- if(c.door>.01&&c.doorSide===s&&!c.missingDoors?.[s]){drawDoor(out,c,s,body)}
+ if(doorAngle(c,s)>.01&&!c.missingDoors?.[s]){drawDoor(out,c,s,body)}
  for(let z of [-1.57,1.57]){const first=out.length;wheel(out,c,s*1.23,z);ranges.push([first,out.length])}
- roundedLoft(out,{...c,x:c.x+Math.cos(c.a)*s*.78*profile(c).w,z:c.z-Math.sin(c.a)*s*.78*profile(c).w},[[2.44-frontD,.29,.89,1.08,.7],[2.53-frontD,.32,.91,1.07,.72],[2.57-frontD,.24,.94,1.05,.85]],c.front>55?'#695e55':'#f6e5ae',10,5);
- roundedLoft(out,{...c,x:c.x+Math.cos(c.a)*s*.79*profile(c).w,z:c.z-Math.sin(c.a)*s*.79*profile(c).w},[[-2.59+rearD,.24,.91,1.05,.85],[-2.53+rearD,.31,.89,1.07,.68],[-2.45+rearD,.28,.89,1.08,.7]],c.rear>60?'#664747':c===driving&&(c.brake>.1||keys.hand)?'#ff4331':'#c64c49',10,5);
+ roundedLoft(out,{...c,x:c.x+Math.cos(c.a)*s*.78*profile(c).w,z:c.z-Math.sin(c.a)*s*.78*profile(c).w},[[2.44-frontD,.29,.89,1.08,.7],[2.53-frontD,.32,.91,1.07,.72],[2.57-frontD,.24,.94,1.05,.85]],c.front>55||c.brokenLights?.['F'+s]?'#695e55':'#f6e5ae',10,5);
+ roundedLoft(out,{...c,x:c.x+Math.cos(c.a)*s*.79*profile(c).w,z:c.z-Math.sin(c.a)*s*.79*profile(c).w},[[-2.59+rearD,.24,.91,1.05,.85],[-2.53+rearD,.31,.89,1.07,.68],[-2.45+rearD,.28,.89,1.08,.7]],c.rear>60||c.brokenLights?.['B'+s]?'#664747':c===driving&&(c.brake>.1||keys.hand)?'#ff4331':'#c64c49',10,5);
  local(out,c,s*.99,.88,-2.57+rearD,.30,.08,.05,'#e1b46c');local(out,c,s*.58,.93,-2.59+rearD,.17,.10,.05,'#e4dfc8');
- if(c.side>20){local(out,c,s*1.4,.67,-.1,.07,.5,1.9,'#544b48');for(let k=0;k<3;k++)local(out,c,s*1.44,.68+k*.1,-.1,.045,.025,1.25,'#b3b0a7')}
+
 }
 local(out,c,0,.84,2.49-frontD,1.13,.37,.14,'#26323a');
 if(c.model==='sport'||c.model==='compact'){
@@ -3904,12 +4000,12 @@ if(distance<28){
  const stopping=c.brake>.1||c===driving&&keys.hand||c.stall>0;
  if(c.rear<55&&(stopping||c.model==='sport'))local(out,c,0,1.04,-2.61+rearD,1.48,.052,.045,stopping?'#ff4330':'#ad3833');
  for(const s of [-1,1]){
-  if(c.front<55){
+  if(c.front<55&&!c.brokenLights?.["F"+s]){
    const length=c.model==='compact'?.33:.57;
    local(out,c,s*.79,1.054,2.573-frontD,length,.042,.034,c.cop?'#d8edff':'#fff4d8');
    if(c.model==='sport')local(out,c,s*1.04,.98,2.565-frontD,.047,.162,.042,'#fff4d8')
   }
-  if(c.rear<55&&(c.model==='wagon'||c.model==='compact')){
+  if(c.rear<55&&!c.brokenLights?.["B"+s]&&(c.model==='wagon'||c.model==='compact')){
    local(out,c,s*1.02,1.04,-2.51+rearD,.17,.34,.11,stopping?'#ff4331':'#a13338');
    local(out,c,s*1.02,1.08,-2.573+rearD,.17,.054,.018,'#e1d3b8')
   }
@@ -4817,8 +4913,8 @@ function computeView(p){
  if(onFoot&&walkYaw===null)walkYaw=p.a;
  const aimingNow=onFoot&&equipped&&aiming;const yaw=onFoot?walkYaw:p.a+cameraOrbit;
  if(!cameraState||cameraState.foot!==onFoot)cameraState={a:yaw,dist:onFoot?4.7:9.1,foot:onFoot};
- const cameraDt=clamp(elapsed-(cameraState.lastTime??(elapsed-.016)),0,.08);
- cameraState.lastTime=elapsed;
+ const stamp=displayTime??elapsed,cameraDt=clamp(stamp-(cameraState.lastTime??(stamp-.016)),0,.08);
+ cameraState.lastTime=stamp;
  const speedRatio=driving?clamp(Math.abs(driving.s)/32,0,1):0;
  const lag=onFoot?.046:.102+speedRatio*.072;
  cameraState.a+=turn(cameraState.a,yaw)*(aimingNow||pcView()?1:1-Math.exp(-cameraDt/lag));
@@ -4906,9 +5002,9 @@ for(let i=-1;i<=1;i++)box(dyn,o.x+i*1.5,.65,o.z,.11,1.3,.14,'#555f57');
 }
 if(cacheable)propGeometry.set(o,{x:o.x,z:o.z,hp:o.hp,data:dyn.slice(first)});
 }
-for(let d of debris){if(!visible(d,config.propRange))continue;if(d.type==='door'){let q={x:d.x,z:d.z,a:d.a};beveled(dyn,q,0,d.y,0,.12,.77,1.52,d.col,.85,.86);box(dyn,d.x,d.y+.45,d.z,.095,.35,1.42,'#354d60',d.a)}else if(d.type==='chip')box(dyn,d.x,d.y,d.z,.048,.025,.085,d.col,d.a);else box(dyn,d.x,d.y,d.z,.18,.18,.6,d.col,d.a)}
+for(let d of debris){if(!visible(d,config.propRange))continue;if(d.type==='door'){let q={x:d.x,z:d.z,a:d.a};beveled(dyn,q,0,d.y,0,.12,.77,1.52,d.col,.85,.86);box(dyn,d.x,d.y+.45,d.z,.095,.35,1.42,'#354d60',d.a)}else if(d.type==='spark'||d.type==='flake')drawShard(dyn,d);else if(d.type==='chip')box(dyn,d.x,d.y,d.z,.048,.025,.085,d.col,d.a);else box(dyn,d.x,d.y,d.z,.18,.18,.6,d.col,d.a)}
 drawRescue(dyn);cars.forEach(c=>{if(c!==driving&&c!==transition?.car&&!visible(c,config.carRange))return;const loaded=!c.ambulance&&engine.vehicle(c);if(!loaded)drawCar(dyn,c);drawOccupants(dyn,c,loaded);const o=c.officer;if(o&&Math.hypot(o.x-p.x,o.z-p.z)<95){drawPerson(dyn,o,o.active||o.pose==='seatExit');if(!o.down&&(o.pose==='aim'||o.pose==='reload')){local(dyn,o,.09,o.pose==='reload'?1.03:1.22,o.pose==='reload'?.39:.66,.10,.12,.27,'#30353a');if(o.shotFlash>0)local(dyn,o,.09,1.22,.84,.14,.14,.14,'#f8deb4')}}});
-for(let o of peds)if(!o.onCot&&!o.loaded&&!o.hospital&&visible(o,config.pedRange)&&cameraContains(V,P,o.x,o.z,1.8)){if(o.kneel||!engine.walker(o,o.active))drawPerson(dyn,o,o.active||o.eviction);}
+for(let o of peds)if(!o.onCot&&!o.loaded&&!o.hospital&&(o.eviction||visible(o,config.pedRange)&&cameraContains(V,P,o.x,o.z,1.8))){if(o.kneel||!engine.walker(o,o.active))drawPerson(dyn,o,o.active||o.eviction);}
 p.armed=equipped&&!driving&&!transition&&!arrestScene;
 p.kick=p.armed?clamp(1-(elapsed-lastShotAt)/.16,0,1)**2:0;
 p.load=p.armed&&reloadIndex>=0?Math.sin(Math.PI*clamp((reloadAt-elapsed)/weaponSpec().reload,0,1)):0;
@@ -4986,20 +5082,65 @@ updateContextHUD();root.querySelector('.life-text').textContent=Math.round(playe
 const perf=root.querySelector('.perf-fps');if(perf)perf.textContent=Math.round(renderStats.fps)+' FPS · '+qualityLabels[graphics().mode];
 }
 }
+// Interpolate the last two fixed steps only during drawing. Never feed visual poses to collisions.
+const motionKeys=['x','z','a','spin','steer','visualRoll','visualPitch','visualBounce'];
+const history=new WeakMap();
+let motionTick=0,displayTime=null;
+function remember(o){
+ let h=history.get(o);
+ if(!h){h={prev:[],live:[]};history.set(o,h)}
+ h.tick=motionTick;
+ for(let i=0;i<motionKeys.length;i++)h.prev[i]=o[motionKeys[i]]
+}
+function snapshotMotion(){
+ motionTick++;for(const c of cars)remember(c);
+ if(driving&&!transition)remember(player)
+}
+function blendMotion(o,t,restore){
+ const h=history.get(o);
+ if(!h||h.tick!==motionTick)return;
+ if(restore){if(!h.applied)return;h.applied=false}
+ else{
+  if(Math.abs(o.x-h.prev[0])+Math.abs(o.z-h.prev[1])>2)return;
+  h.applied=true
+ }
+ for(let i=0;i<motionKeys.length;i++){
+  const key=motionKeys[i],v=o[key],prev=h.prev[i];
+  if(restore){if(h.live[i]!==undefined)o[key]=h.live[i];continue}
+  h.live[i]=v;
+  if(Number.isFinite(v)&&Number.isFinite(prev))o[key]=prev+(i===2||i===3?turn(prev,v):v-prev)*t
+ }
+}
+function drawMotion(){
+ if(shot||panel||transition||arrestScene)return render();
+ const t=clamp(simulationDebt*60,0,1);
+ displayTime=elapsed+(t-1)/60;
+ try{
+  for(const c of cars)blendMotion(c,t,false);
+  if(driving)blendMotion(player,t,false);
+  render()
+ }finally{
+  displayTime=null;
+  for(const c of cars)blendMotion(c,1,true);
+  blendMotion(player,1,true)
+ }
+}
+let nextDraw=0;
+let last=0,lastRender=-100,frameCount=0,renderWindow=0,renderFrames=0,simulationDebt=0;
 bootStage('Создание мира');reset();
 if(new URLSearchParams(location.search).get('episode')==='1')radioScreen('brief');
-let last=0,lastRender=-100,frameCount=0,renderWindow=0,renderFrames=0,simulationDebt=0;
+
 function frame(now){
  try{
   const raw=last?Math.max(0,now-last):16,dt=Math.min(.08,raw/1000);last=now;
   if(document.hidden){last=0;simulationDebt=0;requestAnimationFrame(frame);return}
   const begin=typeof performance!=='undefined'?performance.now():0;simulationDebt=Math.min(.08,simulationDebt+dt);
-  if(panel==='jobs')engine.statusLine(root.querySelector('.asset-state'));bootStage('Обновление мира');while(simulationDebt+1e-8>=1/60){update(1/60);simulationDebt-=1/60;}
+  if(panel==='jobs')engine.statusLine(root.querySelector('.asset-state'));bootStage('Обновление мира');while(simulationDebt+1e-8>=1/60){if(simulationDebt+1e-8<2/60)snapshotMotion();update(1/60);simulationDebt-=1/60;}
   if(panel==='broadcast'&&frameCount>0&&now-lastRender<160){requestAnimationFrame(frame);return}
   photoQuality=!!shot;const config=graphics();
-  if(!shot?now-lastRender>=1000/config.fps-2:now-lastRender>=(touches.size?25:150)||shot.fresh){
+  if(!shot?now>=nextDraw-1:now-lastRender>=(touches.size?25:150)||shot.fresh){
    if(shot)shot.fresh=false;
-   render();lastRender=now;frameCount++;renderFrames++;
+   drawMotion();const interval=1000/config.fps;nextDraw=shot||nextDraw<=0||now-nextDraw>=interval?now+interval:nextDraw+interval;lastRender=now;frameCount++;renderFrames++;
    window.__r17Boot?.ready(fallback?'Совместимый 3D':'WebGL',frameCount);
    
   }
