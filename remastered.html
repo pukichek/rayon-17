@@ -9,6 +9,10 @@
 @keyframes r17-result{0%{opacity:0}10%,69%{opacity:1}100%{opacity:0}}
 #r17 .store-prompt{position:absolute;left:50%;bottom:19%;transform:translateX(-50%);border-radius:8px;white-space:nowrap;background:#101c20db;padding:6px 12px;color:#ffe4ad;font:700 12px system-ui;letter-spacing:.055em;pointer-events:none}
 #r17.mouse-look .store-prompt::before{content:'[E]  ';color:#fff}
+#r17 .outfit-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:7px;margin:10px 0}
+#r17 .sheet-body .outfit-list button{display:flex;align-items:center;text-align:left;gap:10px;margin:0;min-height:48px;line-height:1.2}
+#r17 .outfit-list span{width:18px;height:22px;border-radius:4px;box-shadow:inset 0 0 0 1px #ffffff38;flex:none}
+#r17 .outfit-list .choice-on:after{content:'✓';margin-left:auto}
 </style><style>#r17 .quick .honk[hidden]{display:none!important}#r17 .quick .honk:not([hidden]){display:grid;place-items:center;padding:0;touch-action:none}#r17 .quick .honk:active,#r17 .quick .camera.rear{background:#b77826dd!important;border-color:#ffe0a6!important}#r17 .quick .camera{touch-action:none;-webkit-touch-callout:none;user-select:none}</style><style>#r17#r17 .foot-control button.aim[data-mode=guard]::before{background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3 27 7V15Q27 23 16 29Q5 23 5 15V7Z' fill='none' stroke='white' stroke-width='2.6'/%3E%3Cpath d='M16 7V24Q23 20 23 15V10Z' fill='white'/%3E%3C/svg%3E")!important}#r17 .aim[data-mode=guard]{touch-action:none}</style><style>
 #r17#r17 .foot-control button.fire[hidden],#r17#r17 .foot-control button.aim[hidden],#r17#r17 .foot-control button.fire[data-mode="melee"]::before,#r17#r17 button.fire[data-mode="fire"] .punch-face{display:none!important}
 #r17#r17 .foot-control button.fire:not([hidden]){display:grid!important;place-items:center;pointer-events:auto!important;touch-action:none;z-index:9;right:0;bottom:0}
@@ -151,9 +155,9 @@
 <script type="importmap">{"imports":{"three":"./remastered/vendor/three.module.min.js"}}</script>
 <script type="module">
 try {
- const {createDistrict}=await import('./remastered/renderer.js?v=18.7');
+ const {createDistrict}=await import('./remastered/renderer.js?v=18.8');
  window.createDistrict=createDistrict;
- await import('./remastered/game.js?v=18.7');
+ await import('./remastered/game.js?v=18.8');
 } catch(error){window.__r17Boot.fail('Three.js',error)}
 </script>
 </div>

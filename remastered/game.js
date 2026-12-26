@@ -72,9 +72,13 @@ const tile=material===12?Math.floor(cityHash(x,z+y,7)*4):0;
 for(let i=0;i<faces.length;i++){let f=faces[i],n=normals[i],normal=[n[0]*cs+n[2]*sn,n[1],-n[0]*sn+n[2]*cs];for(let k of [0,1,2,0,2,3]){let p=v[f[k]],u=0,t=0;
  if(material===12){
   const cornerUV=corner[f[k]];
-  u=(tile+.5+.483*(i<2?cornerUV[0]:cornerUV[2]))/4;t=.5+.485*cornerUV[1]
+  u=(tile+.5+.483*(i<2?cornerUV[0]:cornerUV[2]))/4;t=.75+.24*cornerUV[1]
  }
- out.push(...p,...c,material,...normal,u,t)}}
+ if((material===11||material===19)&&h>2&&i<4){
+  // Bake contact shading into the existing wall vertices.
+  const tone=corner[f[k]][1]<0?.72:.99;
+  out.push(...p,c[0]*tone,c[1]*tone,c[2]*tone,material,...normal,u,t)
+ }else out.push(...p,...c,material,...normal,u,t)}}
 
 }
 function mesh(out,x,y,z,w,h,d,col,a,verts,meshFaces,matOverride=null,smooth=false){
@@ -1466,6 +1470,10 @@ function drawPanel(){
   const hints={auto:'Подстраивается под нагрузку',eco:'До 30 FPS · меньше деталей',balanced:'До 60 FPS · средняя дальность',high:'До 60 FPS · максимум деталей'};
   html='<p>Текущее качество · '+qualityLabels[graphics().mode]+'</p>'+qualityModes.map(k=>buttonHTML((qualityMode===k?'✓ ':'')+qualityLabels[k]+' — '+hints[k],'quality:'+k,k===qualityMode)).join('')+buttonHTML('Вернуться в меню','backJobs')
  }
+ else if(panel==='wardrobe'){
+  title.textContent='ГАРДЕРОБ';
+  html=wardrobeButtons('wear:')+buttonHTML('Вернуться в меню','backJobs')
+ }
  else if(panel==='counter'){const s=shopAtPlayer();title.textContent=(s?.label||'Лавка')+' · '+money+' ₽';html=counterPanel(s)+(s?.label==='НОЧНОЕ КАФЕ'&&getContact()?buttonHTML('Поговорить с Мишей','cafeTalk'):'')+buttonHTML('Закрыть','close')}
  else  if(panel==='market'){title.textContent='24 ЧАСА · '+money+' ₽';html=counter()}
  else if(panel==='contact'&&interactContact){title.textContent='КОНТАКТ';html+='<div class="npc-card"><strong>'+interactContact.name+'</strong>'+interactContact.text+'</div>'+buttonHTML('Взять задание','job:'+interactContact.role)+buttonHTML('Пока нет','close');}
@@ -1487,9 +1495,14 @@ function drawPanel(){
  html+='<h3>Город</h3>'+buttonHTML('Эвакуация в гараж · 50 ₽','tow')+buttonHTML('Пополнить игровые патроны · 40 ₽','ammo',false,money<40)+buttonHTML('Сменить день / ночь','time')+buttonHTML(rain?'Выключить дождь':'Включить дождь','rain',rain)+buttonHTML(muted?'Включить все звуки':'Выключить звук','audio',!muted)+buttonHTML('Подать звуковой сигнал','horn')+buttonHTML('Камера: '+['обзор сзади','низкая','высокая','капот','за рулём'][cameraMode],'camera')+buttonHTML('Открыть стабильную V14','compat',!!fallback);
  html+='<p>Деньги, машины, тюнинг и число выполненных заказов сохраняются в этом браузере. В розыске не останавливайся около патруля, иначе будет штраф.</p>';
  }
- if(panel==='jobs')html=buttonHTML('Настройки графики · '+qualityLabels[qualityMode],'graphics')+buttonHTML(job==='air'?'Частота 17 · продолжить':'01　Частота 17 · сюжет','episode')+buttonHTML('Фоторежим · пауза','photo')+buttonHTML(job==='free'?'24 ЧАСА · отметить магазин':'Магазин · доступен в свободном режиме','marketRoute',false,job!=='free')+'<p class="pc-help">WASD / стрелки — движение · Shift — бег · F — сесть / выйти · E — действие · G — заправка<br>Пробел — ручник или атака · L — захват мыши · ЛКМ / Q — атака · ПКМ — точный прицел / блок · X — блок / прицел · 1–4 или колесо — оружие · R / T — перезарядить<br>H — сигнал · B — смотреть назад · C — камера · Tab — карта · M — меню · Esc — отпустить мышь / меню</p><p class="asset-state"></p>'+html+'<p><a style="color:#c6ddd9" href="./remastered/credits.html" target="_blank" rel="noopener">Модели и лицензии</a></p>';body.innerHTML=html;body.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>menuAction(b.dataset.action))
+ if(panel==='jobs')html=buttonHTML('Настройки графики · '+qualityLabels[qualityMode],'graphics')+buttonHTML('Гардероб · '+jackets.length+' комплектов','wardrobe')+buttonHTML(job==='air'?'Частота 17 · продолжить':'01　Частота 17 · сюжет','episode')+buttonHTML('Фоторежим · пауза','photo')+buttonHTML(job==='free'?'24 ЧАСА · отметить магазин':'Магазин · доступен в свободном режиме','marketRoute',false,job!=='free')+'<p class="pc-help">WASD / стрелки — движение · Shift — бег · F — сесть / выйти · E — действие · G — заправка<br>Пробел — ручник или атака · L — захват мыши · ЛКМ / Q — атака · ПКМ — точный прицел / блок · X — блок / прицел · 1–4 или колесо — оружие · R / T — перезарядить<br>H — сигнал · B — смотреть назад · C — камера · Tab — карта · M — меню · Esc — отпустить мышь / меню</p><p class="asset-state"></p>'+html+'<p><a style="color:#c6ddd9" href="./remastered/credits.html" target="_blank" rel="noopener">Модели и лицензии</a></p>';body.innerHTML=html;body.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>menuAction(b.dataset.action))
 }
 function menuAction(act){
+ if(act==='wardrobe'){openPanel('wardrobe');root.querySelector('.sheet-body').scrollTop=0;return}
+ if(panel==='wardrobe'&&act.startsWith('wear:')){
+  if(dress(act.slice(5))){closePanel();sfx('select')}
+  return
+ }
  if(act==='graphics'||act==='backJobs'){openPanel(act==='graphics'?'graphics':'jobs');root.querySelector('.sheet-body').scrollTop=0;return}
  if(act.startsWith('quality:')){
   const mode=act.slice(8);if(!qualityModes.includes(mode))return;
@@ -1512,10 +1525,10 @@ function menuAction(act){
   if(act==='parcel'&&job==='free'){job='parcel';waypoint=null;jobStage=0;parcelTime=25;closePanel();message('Доставь пакет к стойке ночного кафе · бонус за 25 с',4);return}
   if(act==='sandwich'&&money>=30&&playerHP<100){setMoney(money-30);playerHP=Math.min(100,playerHP+35)}
   if(act==='water'){stamina=100;sprintLock=false}
-  if(act.startsWith('coat:')&&jackets.some(j=>j[1]===act.slice(5))){
-   player.col=act.slice(5);
-   try{localStorage.setItem('r17-coat',player.col)}catch{}
-  }
+  if(act.startsWith('coat:'))dress(act.slice(5));
+
+
+
   drawPanel();return
  }
  if(act==='photo'){photoMode(true);return}
@@ -1802,6 +1815,20 @@ function cityHash(x,z,salt=0){
  let n=Math.imul(Math.round(x*11)+salt*17,0x45d9f3b)^Math.imul(Math.round(z*13)-salt*31,0x119de1f3);
  n=Math.imul(n^(n>>>16),0x45d9f3b);return ((n^(n>>>16))>>>0)/4294967296;
 }
+// Recessed glass has only one visible side. Reuse the window atlas and
+// the existing frame, sill and mullion geometry.
+function pane(x,y,z,nx,nz,w,h,col,lit){
+ if(fallback){box(stat,x,y,z,nx?.04:w,h,nx?w:.04,col,0,lit?12:4);return}
+ const tile=Math.floor(cityHash(x+y,z,107)*4);
+ const base=rgb(col),level=y+(foundationHeight??groundHeight(x,z));
+ for(const i of [0,1,2,0,2,3]){
+  const u=i===1||i===2?1:-1,v=i>=2?1:-1;
+  const shade=v<0?.66:1;
+  stat.push(x+u*nz*w*.5,level+v*h*.5,z-u*nx*w*.5,
+   base[0]*shade,base[1]*shade,base[2]*shade,12,nx,0,nz,
+   (tile+.5+u*.48)/4,(lit?.75:.25)+v*.235)
+ }
+}
 function building(x,z,w,d,h,col){
  foundationHeight=groundHeight(x,z);
  const low=h<=12,roll=cityHash(x,z,1),style=low?(roll<.65?'brick':'plaster'):(roll<.29?'brick':roll<.76?'panel':'plaster');
@@ -1814,7 +1841,7 @@ function building(x,z,w,d,h,col){
  const atZ=(side,offset)=>z+side*(d/2+offset),atX=(side,offset)=>x+side*(w/2+offset);
  box(stat,x,h/2,z,w,h,d,color,0,brick?11:19);
  box(stat,x,-.78,z,w,1.56,d,'#727a72');
- box(stat,x,.48,z,w+.14,.96,d+.14,brick?'#74665c':'#777e78');
+ box(stat,x,.48,z,w+.14,.96,d+.14,brick?'#74665c':'#777e78',0,brick?11:19);
  // Panel joints and brick pilasters use different spacing, with corner quoins only on masonry.
  if(panel){
   for(let side of [-1,1]){
@@ -1856,7 +1883,7 @@ function building(x,z,w,d,h,col){
    const enclosed=panel&&floor>0&&side===back&&(column+idx)%3===1&&cityHash(x+xx,z+floor,11)>.43;
    const ww=panel?2.16:brick?1.70:1.9,wh=brick?1.56:1.40;
    box(stat,x+xx,yy,atZ(side,.035),ww+.16,wh+.16,.12,frame);
-   box(stat,x+xx,yy,atZ(side,.115),ww,wh,.065,glazing,0,lit?12:4);
+   pane(x+xx,yy,atZ(side,.147),0,side,ww,wh,glazing,lit);
    box(stat,x+xx,yy,atZ(side,.155),.07,wh,.05,frame);
    if(brick)box(stat,x+xx,yy+.31,atZ(side,.155),ww,.055,.05,frame);
    box(stat,x+xx,yy-wh*.5-.065,atZ(side,.16),ww+.25,.13,.28,'#a8a89b');
@@ -1884,7 +1911,7 @@ function building(x,z,w,d,h,col){
   for(let zz=-d/2+2;zz<d/2-1;zz+=3.8)for(let side of [-1,1]){
    const lit=rnd()<.25,glass=lit?'#d3b88a':windowPal[(floor+idx)%4];
    box(stat,atX(side,.04),yy,z+zz,.10,1.48,1.80,frame);
-   box(stat,atX(side,.115),yy,z+zz,.065,1.27,1.62,glass,0,lit?12:4);
+   pane(atX(side,.147),yy,z+zz,side,0,1.62,1.27,glass,lit);
    box(stat,atX(side,.155),yy,z+zz,.05,1.27,.065,frame);
   }
  }
@@ -2040,7 +2067,18 @@ function market(){
 market();
 const inMarket=()=>!!player&&!driving&&!transition&&Math.abs(player.x-18)<3.95&&player.z>15.46&&player.z<20.35;
 const atTill=()=>inMarket()&&Math.abs(player.x-18)<1.9&&player.z>16.12&&player.z<18.48;
-const jackets=[['Индиго · кепка','#496b92'],['Терракота · жилет','#b94d32'],['Хвоя · худи','#347266'],['Графит · шапка','#383947'],['Шафран · спорт','#d88d29'],['Слива · длинные волосы','#865168']];
+const jackets=[['Индиго · кепка','#496b92'],['Терракота · жилет','#b94d32'],['Хвоя · худи','#347266'],['Графит · шапка','#383947'],['Шафран · спорт','#d88d29'],['Слива · длинные волосы','#865168'],
+ ['Пилот · кожанка и очки','#754936'],['Район 17 · бомбер','#932e43'],['Походный · рюкзак','#30504c'],
+ ['Дорожник · светоотражатели','#de7834'],['Деним · карго','#557b9b'],['Гонщик · комбинезон','#e4dfd1']];
+function wardrobeButtons(prefix){
+ return '<div class="outfit-list">'+jackets.map(([label,col])=>buttonHTML('<span style="background:'+col+'"></span>'+label,prefix+col,player.col===col)).join('')+'</div>'
+}
+function dress(col){
+ if(!jackets.some(j=>j[1]===col))return false;
+ player.col=col;
+ try{localStorage.setItem('r17-coat',col)}catch{}
+ return true
+}
 function jacket(){
  try{const id=localStorage.getItem('r17-coat');return jackets.find(j=>j[1]===id)?.[1]||jackets[0][1]}catch{return jackets[0][1]}
 }
@@ -2083,7 +2121,7 @@ function shopStock(label){
 function counterPanel(s){
  if(!s)return '';
  if(s.label==='МАСТЕРСКАЯ')return '<p>'+serviceReport(driving)+'</p>'+buttonHTML('Полный ремонт · бесплатно','fixHere',false,!needsRepair(driving));
- if(s.label==='АТЕЛЬЕ')return jackets.map(([name,color])=>buttonHTML(name,'fit:'+color,player.col===color)).join('');
+ if(s.label==='АТЕЛЬЕ')return wardrobeButtons('fit:');
  return shopStock(s.label).map(([name,cost,heal],i)=>buttonHTML(name+(heal?' · +'+heal+' HP':'')+' · '+cost+' ₽','purchase:'+i,false,money<cost||(heal?playerHP>=100:elapsed<coffeeUntil))).join('')
 }
 function useCounter(act){
@@ -2092,8 +2130,8 @@ function useCounter(act){
   if(act==='fixHere'&&needsRepair(driving)){closePanel();repair()}return
  }
  if(s.label==='АТЕЛЬЕ'){
-  const item=jackets.find(j=>'fit:'+j[1]===act);if(!item)return;
-  player.col=item[1];try{localStorage.setItem('r17-coat',player.col)}catch{}
+  if(!act.startsWith('fit:')||!dress(act.slice(4)))return;
+
   drawPanel();return
  }
  const item=shopStock(s.label).find((_,i)=>act==='purchase:'+i);
@@ -2107,7 +2145,7 @@ function useCounter(act){
 function counter(){
  return (job==='free'?buttonHTML('Заказ в ночное кафе · 120 ₽ + 60 ₽ за 25 с','parcel'):'')+'<p>Перекус и смена одежды</p>'+buttonHTML('Сэндвич · +35 здоровья · 30 ₽','sandwich',false,money<30||playerHP>=100)
  +buttonHTML('Вода · восстановить силы бесплатно','water',false,stamina>=100)
- +'<h3>Примерочная · бесплатно</h3>'+jackets.map(([label,col])=>buttonHTML('<span style="display:inline-block;width:1em;height:1em;vertical-align:middle;border:1px solid #fff8;border-radius:4px;background:'+col+'"></span> '+label,'coat:'+col,player.col===col)).join('')
+ +'<h3>Примерочная · бесплатно</h3>'+wardrobeButtons('coat:')
  +buttonHTML('Отойти от кассы','close')
 }
 
@@ -2221,14 +2259,14 @@ for(const [region,poly] of [[0,west],[1,east]])for(let x=Math.min(...poly.map(q=
    const Z=z+k*d*.30,Y=region?4:2.08,W=region?3.42:1.55,H=region?1.02:1.53;
    const lit=cityHash(X,Z,5)<.29;
    box(stat,X+side*.04,Y,Z,.13,H+.19,W+.17,trim);
-   box(stat,X+side*.13,Y,Z,.07,H,W,lit?'#d3b88f':'#3e5863',0,lit?12:4);
+   pane(X+side*.165,Y,Z,side,0,W,H,lit?'#d3b88f':'#3e5863',lit);
    box(stat,X+side*.18,Y,Z,.06,H,.083,trim);
    box(stat,X+side*.12,Y-H/2-.07,Z,.35,.12,W+.25,trim)
   }
   box(stat,X-side*.18,h/2,z+d/2+.1,.12,h,.13,'#505856');
   const wx=x+side*w*.29,Z=z-d/2;
   box(stat,wx,h*.56,Z-.04,w*.2,h*.33,.12,trim);
-  box(stat,wx,h*.56,Z-.13,w*.18,h*.30,.07,'#3f5561',0,4);
+  pane(wx,h*.56,Z-.165,0,-1,w*.18,h*.30,'#3f5561',false);
   box(stat,wx,h*.56,Z-.19,.09,h*.30,.07,trim)
  }
  box(stat,x,h*.56,z-d/2-.04,w*.18,h*.31,.1,'#476577',0,4);

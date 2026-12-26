@@ -98,12 +98,18 @@ const wardrobe=[
  ['#354053','#443122','#e3daca',.97,'stripe'],
  ['#403b38','#6b4c36','#bc8951',.94,'long'],
  ['#273e47','#312a26','#d6e8d9',1,'medic'],
- ['#242c37','#372b20','#97a7b3',1.06,'uniform']
+ ['#242c37','#372b20','#97a7b3',1.06,'uniform'],
+ ['#252c36','#30241f','#e4cba3',1.05,'pilot'],
+ ['#23344e','#211d1e','#fff0d4',1.02,'varsity'],
+ ['#242c30','#352a23','#a5d1bb',.99,'trail'],
+ ['#273444','#29201b','#e6efbd',1.06,'work'],
+ ['#342d30','#583c26','#dcd1b9',1.02,'denim'],
+ ['#24282c','#241b1b','#ff4936',.98,'race']
 ];
 function outfit(o,hue,tone,hero){
  if(o.medic||hue==='#168787'||hue==='#137a7c')return 6;
  if(o.police||hue==='#344b69')return 7;
- const chosen=['#496b92','#b94d32','#347266','#383947','#d88d29','#865168'].indexOf(hue);
+ const chosen=['#496b92','#b94d32','#347266','#383947','#d88d29','#865168','#168787','#344b69','#754936','#932e43','#30504c','#de7834','#557b9b','#e4dfd1'].indexOf(hue);
  if(hero&&chosen>=0)return chosen;
  return o.look??((parseInt(hue.slice(1),16)+parseInt(tone.slice(1),16)*7)%6)
 }
@@ -145,12 +151,12 @@ function resident(map,protagonist=false){
   oval(spine,trim,side*.091,1.003,.104,.057,.011,.014);
   oval(spine,'#c7c0a3',side*.108,1.262,.126,.068,.011,.012)
  }
- if(protagonist){
-  oval(spine,'#272e33',-.038,1.117,-.14,.161,.163,.077,true);
-  oval(spine,'#484c45',-.038,1.098,-.193,.134,.09,.037,true);
-  oval(spine,'#c4a46b',-.038,1.135,-.231,.043,.012,.008);
-  for(const z of [-.163,.135])add(new T.BoxGeometry(.046,.602,.025).rotateZ(-.51).translate(.005,1.17,z),spine,'#2b2c2d')
- }
+
+
+
+
+
+
  oval(spine,skin,0,1.446,0,.071,.105,.069);
  oval(head,skin,0,1.603,.018,.118,.155,.122);
  oval(head,hair,0,1.68,-.009,.127,.1,.132);
@@ -183,12 +189,12 @@ function resident(map,protagonist=false){
  function patch(j,c,x,y,z,w,h,d){
   add(new T.BoxGeometry(w,h,d).translate(x,y,z),j,c,true)
  }
- detail(['cap','uniform'],()=>{
+ detail(['cap','uniform','varsity'],()=>{
   oval(head,trim,0,1.707,-.002,.137,.094,.146,true);
   oval(head,trim,0,1.697,.143,.124,.013,.087);
   patch(head,accent,0,1.735,.137,.052,.025,.009)
  });
- detail(['knit'],()=>{
+ detail(['knit','work'],()=>{
   oval(head,coat,0,1.727,-.008,.139,.118,.15,true);
   tube(head,trim,0,-.006,1.09,[[1.653,.136],[1.702,.138],[1.713,.128]])
  });
@@ -196,7 +202,7 @@ function resident(map,protagonist=false){
   oval(head,hair,0,1.577,-.103,.14,.208,.088);
   for(const s of [-1,1])oval(head,hair,s*.113,1.545,-.015,.035,.16,.069)
  });
- detail(['hood'],()=>{
+ detail(['hood','trail'],()=>{
   oval(spine,coat,0,1.311,-.132,.212,.165,.118,true);
   for(const s of [-1,1])patch(spine,accent,s*.052,1.295,.142,.009,.155,.01);
   oval(spine,coat,0,1.003,.104,.147,.079,.031,true)
@@ -208,7 +214,7 @@ function resident(map,protagonist=false){
    patch(spine,accent,s*.093,1.209,.162,.117,.023,.009)
   }
  });
- detail(['stripe','medic','uniform'],()=>{
+ detail(['stripe','medic','uniform','work'],()=>{
   tube(spine,accent,0,0,.705,[[1.2,.21],[1.248,.218]]);
   for(const limb of parts){
    const x=limb.side*.255;
@@ -219,6 +225,68 @@ function resident(map,protagonist=false){
   patch(spine,'#eaf6ea',0,1.31,-.207,.13,.04,.011);
   patch(spine,'#eaf6ea',0,1.31,-.207,.04,.13,.012)
  });
+ if(protagonist){
+  // Separate index ranges keep the unused outfits out of the active draw.
+  detail(['cap','knit','hood','stripe','vest','long'],()=>{
+  oval(spine,'#272e33',-.038,1.117,-.14,.161,.163,.077,true);
+  oval(spine,'#484c45',-.038,1.098,-.193,.134,.09,.037,true);
+  oval(spine,'#c4a46b',-.038,1.135,-.231,.043,.012,.008);
+  for(const z of [-.163,.135])add(new T.BoxGeometry(.046,.602,.025).rotateZ(-.51).translate(.005,1.17,z),spine,'#2b2c2d')
+  });
+  const band=(y,r,h,color)=>tube(spine,color,0,0,.74,[[y,r],[y+h,r]]);
+  detail(['pilot','denim'],()=>{
+   tube(spine,accent,0,0,.83,[[1.355,.159],[1.405,.15],[1.436,.1]]);
+   band(.84,.192,.037,accent);
+   for(const s of [-1,1]){
+    patch(spine,trim,s*.091,1.22,.138,.13,.106,.019);
+    patch(spine,accent,s*.091,1.261,.153,.134,.021,.013)
+   }
+  });
+  detail(['pilot'],()=>{
+   for(const s of [-1,1])patch(head,trim,s*.054,1.608,.132,.093,.05,.024);
+   patch(head,trim,0,1.613,.14,.05,.01,.01);
+   patch(spine,trim,0,1.237,-.151,.25,.082,.021);
+   patch(spine,accent,0,1.237,-.166,.2,.022,.009)
+  });
+  detail(['denim'],()=>{
+   for(const s of [-1,1]){
+    patch(spine,accent,s*.112,1.165,-.128,.008,.313,.018);
+    const leg=bones.indexOf(parts.find(l=>l.side===s).hip);
+    patch(leg,pants,s*.183,.65,0,.054,.143,.136);
+    patch(leg,trim,s*.21,.695,0,.012,.02,.14)
+   }
+  });
+  detail(['varsity'],()=>{
+   for(const limb of parts){
+    const s=limb.side;
+    tube(bones.indexOf(limb.shoulder),accent,s*.251,0,1.12,[[1.02,.067],[1.31,.089],[1.38,.05]]);
+    tube(bones.indexOf(limb.elbow),accent,s*.272,0,1.1,[[.805,.06],[1.04,.07]])
+   }
+   band(.85,.193,.018,accent);band(.89,.19,.012,accent);
+   // Stitched district number on the back.
+   patch(spine,accent,.063,1.145,-.143,.031,.18,.017);
+   patch(spine,accent,-.042,1.22,-.156,.098,.03,.016);
+   add(new T.BoxGeometry(.03,.17,.018).rotateZ(-.32).translate(-.058,1.139,-.147),spine,accent,true)
+  });
+  detail(['trail'],()=>{
+   patch(spine,trim,0,1.117,-.183,.294,.355,.159);
+   patch(spine,'#465f55',0,1.057,-.267,.252,.148,.055);
+   patch(spine,accent,0,1.108,-.299,.204,.014,.009);
+   for(const s of [-1,1])patch(spine,trim,s*.126,1.21,.12,.038,.284,.037)
+  });
+  detail(['work'],()=>{
+   band(.975,.19,.045,accent);
+   for(const s of [-1,1])patch(spine,accent,s*.107,1.252,-.149,.035,.23,.02)
+  });
+  detail(['race'],()=>{
+   for(const s of [-1,1]){
+    patch(spine,trim,s*.133,1.15,-.127,.055,.34,.026);
+    patch(spine,accent,s*.097,1.15,-.146,.017,.34,.019)
+   }
+   band(1.235,.218,.048,accent);band(.877,.193,.07,trim);
+   for(const l of parts)tube(bones.indexOf(l.shoulder),trim,l.side*.252,0,1.11,[[1.12,.08],[1.243,.083]])
+  })
+ }
  // Defined eyelids, ears, jaw and sneaker details share the same skinned draw.
  oval(head,skin,0,1.537,.036,.092,.084,.093);
  for(const side of [-1,1]){
@@ -508,7 +576,9 @@ function paintMap(w,h,draw){
  const texture=new T.CanvasTexture(c);texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=2;return texture
 }
 function apartmentWindows(){
- return paintMap(1024,192,c=>{
+ // Eight room variants in the same 196608 texels as the old four.
+ return paintMap(768,256,c=>{
+  c.scale(.75,2/3);
   for(let n=0;n<4;n++){
    c.save();c.translate(n*256,0);
    const light=c.createRadialGradient(85+n*26,47,10,123,74,169);
@@ -524,7 +594,27 @@ function apartmentWindows(){
    for(let j=0;j<256;j++)if(j<27+8*n||j>222-6*n){
     c.fillStyle='rgba(53,34,32,'+(.43+.25*Math.sin(j*.47))+')';c.fillRect(j,0,1,192)
    }
-   c.fillStyle='#302c28';c.fillRect(0,0,256,10);c.fillRect(0,181,256,11);c.restore()
+   // A narrow inner reveal catches the light along the left edge.
+   c.fillStyle='#ffedbd40';c.fillRect(8,10,3,169);
+   c.fillStyle='#302c28';c.fillRect(0,0,256,10);c.fillRect(0,181,256,11);c.restore();
+   c.save();c.translate(n*256,192);
+   const sky=c.createLinearGradient(0,0,0,192);
+   sky.addColorStop(0,'#475866');sky.addColorStop(.58,'#273545');sky.addColorStop(1,'#141921');
+   c.fillStyle=sky;c.fillRect(0,0,256,192);
+   c.fillStyle='#111b28';
+   for(let j=0;j<7;j++){
+    const roof=76+((n*17+j*41)%54);
+    c.fillRect(j*42,roof,43,192-roof);
+    c.fillRect(j*42+7,roof-7,18,8);
+    c.fillStyle='#384352';
+    for(let k=0;k<3;k++)c.fillRect(j*42+6+k*11,roof+8,6,9);
+    c.fillStyle='#111b28'
+   }
+   c.fillStyle='#b8c5c827';
+   if(n===0||n===2)for(let y=7;y<(n===0?94:153);y+=9)c.fillRect(0,y,256,4);
+   else for(let j=0;j<7;j++)c.fillRect(11+j*7,0,4,192);
+   c.fillStyle='#09121b70';c.fillRect(0,0,256,11);c.fillRect(0,0,10,192);
+   c.restore()
   }
  })
 }
@@ -645,13 +735,14 @@ function districtMaps(){
   const v=clamp(84+52*mottling[k>>2]+(noise()-.5)*36+(noise()<.031?26:0),26,158);
   d[k]=v;d[k+1]=v+2;d[k+2]=v+4
  });
- const bricks=Array.from({length:128},()=>noise()*33);
+ const bricks=Array.from({length:512},()=>noise()*33);
  const masonry=pixels(256,256,(x,y,k,d)=>{
-  const row=y>>4,u=(x+(row%2)*16)%256;
-  const line=u%32===0||y%16===0;
+  const row=y>>3,u=(x+(row%2)*8)&255;
+  const joint=(u%16)<1||y%8===0;
   const v=(noise()-.5)*21+mottling[k>>2]*52;
-  const b=bricks[row*8+(u>>5)];
-  d[k]=(line?154:147+b)+v;d[k+1]=(line?148:110+b)+v;d[k+2]=(line?139:91+b)+v
+  const b=bricks[row*16+(u>>4)],lip=y%8===1?10:y%8===7?-13:0;
+  const worn=v+lip+(noise()<.035?-22:0);
+  d[k]=(joint?118:151+b)+worn;d[k+1]=(joint?112:109+b)+worn;d[k+2]=(joint?104:88+b)+worn
  });
  const turf=pixels(256,256,(x,y,k,d)=>{
   const v=clamp(87+(noise()-.5)*54+mottling[k>>2]*84,42,172);
@@ -662,10 +753,12 @@ function districtMaps(){
   d[k]=d[k+1]=d[k+2]=v
  });
  // Tileable lime render with mineral grains and vertical rain stains.
+ const streak=Float32Array.from({length:256},(_,x)=>Math.max(0,mottling[x]*.7+mottling[256*48+x]*.65+(noise()-.5)*.24));
  const plaster=pixels(256,256,(x,y,k,d)=>{
-  const patch=mottling[k>>2],rain=mottling[(y>>3)*256+x];
-  const val=clamp(235+patch*68+(noise()-.5)*34-Math.max(0,rain)*59-(noise()<.015?46:0),124,251);
-  d[k]=val+3;d[k+1]=val;d[k+2]=val-5
+  const patch=mottling[k>>2],rain=streak[x]*(.55+.45*Math.cos(y*Math.PI/128));
+  const stain=Math.max(0,-patch-.12)*75,pores=noise()<.023?40:0;
+  const val=clamp(230+patch*62+(noise()-.5)*27-rain*67-stain-pores,115,251);
+  d[k]=val+3;d[k+1]=val;d[k+2]=val-4-stain*.25
  });
  for(const t of [asphalt,masonry,turf,plaster]){t.colorSpace=T.SRGBColorSpace;t.anisotropy=2}
  return {paving,clouds,panorama,asphalt,masonry,turf,roadWear,plaster}
